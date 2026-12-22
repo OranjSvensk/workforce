@@ -30,7 +30,7 @@ Generate a private key, then install the App on the repositories you want.
 
 Edit `workforce.json`:
 
-- **`agents`**: the name, and the App's handle, such as `my-ada-app[bot]`. An agent called `Ada Birch` keeps its files in `credentials/ada-birch/`. For the companion you can pick a `symbol` (`acorn`, `ash`, `grove` or `linden`) and a colour.
+- **`agents`**: the name, and the App's handle, such as `my-ada-app[bot]`. An agent called `Ada Birch` keeps its files in `credentials/ada-birch/`. For the companion you can pick a `symbol` (`acorn`, `ash`, `grove` or `linden`) and a colour. Put an `icon.ico` in your home folder to give the window your own icon.
 - **`projects`**: the repository, its default branch, your own checkout, and one worktree per agent.
 - **`policy`**: what agents may do alone. The starter file is cautious.
 

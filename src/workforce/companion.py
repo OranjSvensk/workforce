@@ -13,6 +13,7 @@ import threading
 import time
 import webbrowser
 
+from .auth import ROOT
 from .server import NO_WINDOW, command, make_server
 from .session import SessionError
 
@@ -104,7 +105,7 @@ class Companion:
         clr.AddReference("System.Windows.Forms")
         clr.AddReference("System.Drawing")
         from System import Action
-        from System.Drawing import SystemIcons
+        from System.Drawing import Icon, SystemIcons
         from System.Windows.Forms import ContextMenuStrip, NotifyIcon, ToolStripMenuItem
 
         def later(action):
@@ -122,7 +123,9 @@ class Companion:
             menu.Items.Add(on_top)
             menu.Items.Add("Quit").Click += later(self.quit)
             tray = NotifyIcon()
-            tray.Icon = SystemIcons.Application
+            own = ROOT / "icon.ico"
+            tray.Icon = Icon(str(own)) if own.is_file() else SystemIcons.Application
+            self.window.native.Icon = tray.Icon
             tray.Text = "Workforce"
             tray.ContextMenuStrip = menu
             tray.DoubleClick += later(self.show)

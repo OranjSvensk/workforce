@@ -352,7 +352,10 @@ def run(args):
         if allow_draft_pr_fast_forward():
             print("fast-forward push to existing open same-repo draft PRs (--draft-pr),")
         print(f"issue, comments, apply-labels, independent reviews, CI inspection and up to {ci_retry_limit()} failed-job retries.")
-        allowed = [x for x in delegated() if eligible(args.agent,x)]
+        peers = peer_ready(args.project)
+        if peers:
+            print("Also here: marking other agents' verified green PRs ready.")
+        allowed = [x for x in delegated() if eligible(args.agent,x) and not (peers and x=="pr-ready")]
         print("Owner grant:",", ".join(allowed),f"(max {max_grant_hours()}h)")
         print("No merge, publication, default/force push, credential access or administration.")
         if args.live:

@@ -217,6 +217,14 @@ class Cases(unittest.TestCase):
             for agent, action in (("basil","deploy-preview"),("clover","pr-close"),("ada","merge"),("ada","Bad Name")):
                 self.assertFalse(a.eligible(agent,action))
 
+    def test_capabilities_describe_peer_readiness(self):
+        for allowed in (True, False):
+            with patch.object(a, "peer_ready", return_value=allowed), redirect_stdout(io.StringIO()) as out, \
+                    patch.object(a, "registered", return_value=({"github_handle": ACTOR}, {"repository": REPO})):
+                a.run(self.parse("capabilities"))
+            grants = next(line for line in out.getvalue().splitlines() if line.startswith("Owner grant"))
+            self.assertEqual("pr-ready" in grants, not allowed)
+
     def test_branch_prefix_is_one_folder(self):
         for value, ok in (("agent/", True), ("bots/", True), ("", False), ("a/b/", False), ("../", False)):
             with patch.object(a, "policy", return_value={"branch_prefix": value}):
