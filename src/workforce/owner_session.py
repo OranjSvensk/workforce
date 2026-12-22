@@ -59,13 +59,10 @@ class OwnerSession:
         with self._lock:
             if self._waiting:
                 return None
-            old = self._token
             self._clear()
             self._waiting = True
             self._attempt += 1
             attempt = self._attempt
-        if old:
-            self._run(old, "owner-sign-out", project)
         threading.Thread(target=self._sign_in, args=(project, attempt), daemon=True).start()
         return None
 
@@ -88,17 +85,14 @@ class OwnerSession:
                         last = line.strip().replace("[workforce] ", "") or last
                         continue
                     with self._lock:
-                        cancelled = attempt != self._attempt
-                        if cancelled:
-                            pass
+                        if attempt != self._attempt:
+                            pass  # cancelled, so forget whatever still arrives
                         elif "user_code" in found:
                             self._code = found["user_code"]
                         elif "token" in found:
                             self._token, self._login, self._project = found["token"], found["login"], project
                             self._expires = time.time() + found["expires_in"] - 60
                             self._code, self._waiting, signed_in = None, False, True
-                    if cancelled and "token" in found:  # approved after the owner pressed Cancel
-                        self._run(found["token"], "owner-sign-out", project, timeout=40)
             process.wait(10)
         except (OSError, KeyError, TypeError, subprocess.SubprocessError):
             last = "The GitHub sign-in could not start."
@@ -140,14 +134,11 @@ class OwnerSession:
         ok, output = self._run(None, "owner-decline", project, digest, timeout=30)
         return None if ok else output
 
-    def sign_out(self, project=None):
+    def sign_out(self):
+        """Forget the token. It stops working by itself within 8 hours of signing in."""
         with self._lock:
-            token, name, process = self._token, self._project or project, self._process
+            process = self._process
             self._attempt += 1
             self._clear()
         if process:
             process.kill()
-        if token and name:
-            ok, output = self._run(token, "owner-sign-out", name, timeout=40)
-            return None if ok else output
-        return None

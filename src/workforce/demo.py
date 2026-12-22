@@ -99,7 +99,7 @@ class DemoOwner:
     def sign_in(self, project):
         self.signed_in = True
 
-    def sign_out(self, project=None):
+    def sign_out(self):
         self.signed_in = False
 
     def _finish(self, project, digest, state):

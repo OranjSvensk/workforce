@@ -17,7 +17,7 @@ from pathlib import Path
 import requests
 
 from . import autonomy
-from .auth import API_URL, REGISTRY_AGENTS, api_request
+from .auth import REGISTRY_AGENTS, api_request
 from .audit import audit, failure_reason
 from .safety import clean
 from .session import SessionError, select_project
@@ -25,7 +25,7 @@ from .session import SessionError, select_project
 KINDS = {"issue": "a new issue", "issue-comment": "issue", "pr-comment": "PR",
          "discussion-comment": "discussion", "discussion-reply": "discussion"}
 AGENT_COMMANDS = ("owner-draft", "owner-drafts")
-OWNER_COMMANDS = ("owner-sign-in", "owner-sign-out", "owner-post", "owner-decline")
+OWNER_COMMANDS = ("owner-sign-in", "owner-post", "owner-decline")
 COMMANDS = AGENT_COMMANDS + OWNER_COMMANDS
 MAX_BODY, MAX_WAITING, DRAFT_DAYS = 10_000, 10, 7
 DEVICE_PAGE = "https://github.com/login/device"
@@ -174,15 +174,6 @@ def web(url, **data):
     return response.json()
 
 
-def revoke(token):
-    """GitHub's public revocation endpoint. It refuses requests that are signed in."""
-    with requests.Session() as client:
-        client.trust_env = False
-        response = client.post(f"{API_URL}/credentials/revoke", json={"credentials": [token]},
-                               headers={"Accept": "application/vnd.github+json"}, timeout=30, allow_redirects=False)
-    return response.status_code == 202
-
-
 def read_token():
     require(not sys.stdin.isatty(), "This command is run by the companion, not typed.")
     token = sys.stdin.readline(400).strip()
@@ -231,13 +222,11 @@ def sign_in(config, project):
             break
     token = found.get("access_token", "")
     require(TOKEN.fullmatch(token), "GitHub returned an unexpected token.")
-    try:
-        # A token that never expires is more than one session needs.
-        require(type(found.get("expires_in")) is int, "Turn on expiring user tokens in the App's settings.")
-        check_owner(config, token)
-    except BaseException:
-        revoke(token)
-        raise
+    # A refused or finished sign-in is only forgotten. GitHub's public revocation API is for
+    # leaked tokens, so using it here would send the owner a false alarm.
+    require(type(found.get("expires_in")) is int, "Turn on expiring user tokens in the App's settings, then "
+            "cancel this sign-in at https://github.com/settings/apps/authorizations.")
+    check_owner(config, token)
     audit("owner", "owner.sign_in", config["repository"], "success")
     say(token=token, expires_in=min(found["expires_in"], 28800), login=config["login"])
 
@@ -327,11 +316,6 @@ def post(config, project, digest):
 
 def run(args):
     cmd = args.command
-    if cmd == "owner-sign-out":
-        # Works even when the feature has been switched off.
-        require(revoke(read_token()), "GitHub didn't confirm the sign-out. The sign-in ends within 8 hours.")
-        audit("owner", "owner.sign_out", "local", "success")
-        return 0
     if cmd == "owner-decline":
         with autonomy.transaction() as db:
             draft = load(db, args.project, args.digest)

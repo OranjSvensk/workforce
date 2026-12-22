@@ -187,29 +187,26 @@ class OwnerPostTests(unittest.TestCase):
 
     def sign_in(self, *answers):
         start = {"verification_uri": o.DEVICE_PAGE, "user_code": "ABCD-1234", "device_code": "x", "interval": 5, "expires_in": 900}
-        with patch.object(o, "web", side_effect=[start, *answers]) as web, patch.object(o.time, "sleep"), \
-                patch.object(o, "revoke") as revoke:
-            try:
-                o.run(self.parse(["owner-sign-in", "game"]))
-            finally:
-                self.web, self.revoke = web, revoke
+        with patch.object(o, "web", side_effect=[start, *answers]) as web, patch.object(o.time, "sleep"):
+            self.web = web
+            o.run(self.parse(["owner-sign-in", "game"]))
 
     def test_sign_in_is_limited_to_one_repository(self):
         self.sign_in({"error": "authorization_pending"}, {"error": "slow_down"}, {"access_token": TOKEN, "expires_in": 28800})
         self.assertEqual(self.web.call_args.kwargs["repository_id"], 5)
-        self.revoke.assert_not_called()
         self.assertEqual(json.loads(self.out.getvalue().splitlines()[-1])["login"], "Owner")
         self.assertNotIn(TOKEN, str(self.audit.mock_calls))
 
-    def test_bad_sign_ins_are_revoked(self):
+    def test_bad_sign_ins_are_refused_and_never_reported_as_leaks(self):
         with self.assertRaisesRegex(SessionError, "expiring"):
             self.sign_in({"access_token": TOKEN})
-        self.revoke.assert_called_once_with(TOKEN)
         with patch.dict(USER, login="Mallory"), self.assertRaisesRegex(SessionError, "isn't Owner"):
             self.sign_in({"access_token": TOKEN, "expires_in": 28800})
-        self.revoke.assert_called_once_with(TOKEN)
         with self.assertRaisesRegex(SessionError, "cancelled"):
             self.sign_in({"error": "access_denied"})
+        self.assertNotIn(TOKEN, self.out.getvalue())
+        self.assertTrue(all(call.args[0].startswith("https://github.com/login/") for call in self.web.call_args_list))
+        self.assertEqual({call.args[0] for call in self.api.call_args_list}, {"GET"})
 
 
 class SettingsTests(unittest.TestCase):

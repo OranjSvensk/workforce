@@ -179,7 +179,7 @@ def open_companion(port, browser=False, hub=None):
         if process is not None:
             request(port, "POST", "/api/shutdown")
             try:
-                process.wait(45)  # it signs out of GitHub first
+                process.wait(10)
             except subprocess.TimeoutExpired:
                 process.kill()
     return 0

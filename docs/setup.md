@@ -104,4 +104,4 @@ This lets agents draft posts that go out under your name once you approve them. 
 3. Fill in the project's `owner_posts` with the App's Client ID and the repository's numeric ID, then set `enabled` and `policy.allow_owner_posts` to `true`. `gh api repos/<owner>/<repository> --jq .id` shows the ID.
 4. An agent saves a draft with `workforce owner-draft`. Open `workforce companion`, sign in with the code it shows, and approve the post.
 
-The sign-in lasts up to eight hours, stays in memory and is revoked when you sign out or quit. GitHub gives pull request comments and reviews the same permission. Workforce never sends a review, but the sign-in itself could.
+The sign-in lasts up to eight hours and is only kept in memory. Signing out or quitting forgets it, but GitHub still accepts that token until it runs out. To cancel it sooner, use [your GitHub settings](https://github.com/settings/apps/authorizations). GitHub gives pull request comments and reviews the same permission. Workforce never sends a review, but the sign-in itself could.

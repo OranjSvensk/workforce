@@ -3,6 +3,7 @@ import json
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -71,7 +72,8 @@ class OwnerSessionTests(unittest.TestCase):
         self.assertEqual(self.owner.post("game", "d" * 64), ("https://github.com/o/r/issues/1#c", None))
         self.assertIsNone(self.owner.sign_out())
         self.assertEqual(self.owner.status("game")["state"], "signed_out")
-        self.assertEqual(self.calls(), [["owner-post", "game", "d" * 64, True], ["owner-sign-out", "game", True]])
+        self.assertEqual(self.calls(), [["owner-post", "game", "d" * 64, True]])  # signing out runs nothing
+        self.assertIsNone(self.owner._token)
         for path in self.hub.rglob("*"):
             if path.is_file() and path.name != "workforce.py":
                 self.assertNotIn(TOKEN, path.read_text())
@@ -97,10 +99,11 @@ class OwnerSessionTests(unittest.TestCase):
         self.owner.sign_in("game")
         self.wait(lambda: self.owner.status("game")["code"])
         self.owner._process = Unkillable()
-        self.owner.sign_out("game")
+        self.owner.sign_out()
         (self.hub / "approved").touch()
-        self.wait(self.calls)
-        self.assertEqual(self.calls(), [["owner-sign-out", "game", True]])
+        self.wait(lambda: not any(t.name.startswith("Thread") and "_sign_in" in t.name for t in threading.enumerate()))
+        self.assertEqual(self.calls(), [])
+        self.assertIsNone(self.owner._token)
         self.assertEqual(self.owner.status("game")["state"], "signed_out")
 
     def test_switched_off_reason_is_shown(self):

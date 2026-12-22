@@ -282,8 +282,8 @@ class Handler(BaseHTTPRequestHandler):
             hub.owner.sign_in(project)
             return self.answer({"ok": True})
         if path == "/api/companion/owner/sign-out":
-            problem = hub.owner.sign_out(project)
-            return self.error(problem) if problem else self.answer({"ok": True})
+            hub.owner.sign_out()
+            return self.answer({"ok": True})
         if path in ("/api/companion/owner/post", "/api/companion/owner/decline"):
             digest = str(body.get("digest"))
             if not re.fullmatch(r"[0-9a-f]{64}", digest):
