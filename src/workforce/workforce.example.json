@@ -35,6 +35,7 @@
       },
       "required_checks": [],
       "allow_peer_ready": false,
+      "allow_new_labels": false,
       "owner_posts": {
         "enabled": false,
         "app_client_id": "",

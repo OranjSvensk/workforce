@@ -52,6 +52,11 @@ def peer_ready(project):
     return project_config(project).get("allow_peer_ready") is True
 
 
+def new_labels(project):
+    """Whether agents may create labels here without asking the owner."""
+    return project_config(project).get("allow_new_labels") is True
+
+
 def autonomous_agents():
     configured = policy().get("autonomous_agents")
     # No list, or an empty one, means nobody acts without the owner.

@@ -80,24 +80,25 @@ class OwnerSession:
                     self._process = process
                 else:  # cancelled while it was starting
                     process.kill()
-            for line in process.stdout:
-                try:
-                    found = json.loads(line)
-                except ValueError:
-                    last = line.strip().replace("[workforce] ", "") or last
-                    continue
-                with self._lock:
-                    cancelled = attempt != self._attempt
-                    if cancelled:
-                        pass
-                    elif "user_code" in found:
-                        self._code = found["user_code"]
-                    elif "token" in found:
-                        self._token, self._login, self._project = found["token"], found["login"], project
-                        self._expires = time.time() + found["expires_in"] - 60
-                        self._code, self._waiting, signed_in = None, False, True
-                if cancelled and "token" in found:  # approved after the owner pressed Cancel
-                    self._run(found["token"], "owner-sign-out", project, timeout=40)
+            with process.stdout:
+                for line in process.stdout:
+                    try:
+                        found = json.loads(line)
+                    except ValueError:
+                        last = line.strip().replace("[workforce] ", "") or last
+                        continue
+                    with self._lock:
+                        cancelled = attempt != self._attempt
+                        if cancelled:
+                            pass
+                        elif "user_code" in found:
+                            self._code = found["user_code"]
+                        elif "token" in found:
+                            self._token, self._login, self._project = found["token"], found["login"], project
+                            self._expires = time.time() + found["expires_in"] - 60
+                            self._code, self._waiting, signed_in = None, False, True
+                    if cancelled and "token" in found:  # approved after the owner pressed Cancel
+                        self._run(found["token"], "owner-sign-out", project, timeout=40)
             process.wait(10)
         except (OSError, KeyError, TypeError, subprocess.SubprocessError):
             last = "The GitHub sign-in could not start."

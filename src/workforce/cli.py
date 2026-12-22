@@ -71,7 +71,7 @@ def body_text(args):
         raise SessionError("Could not read the --body-file as UTF-8 text.") from error
 
 
-def build_parser():
+def build_parser(extras=()):
     parser = argparse.ArgumentParser(prog="workforce", description=__doc__)
     parser.add_argument("--version", action="version", version=f"workforce {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -114,7 +114,7 @@ def build_parser():
     p.add_argument("--title", required=True)
     p.add_argument("--label", action="append", default=[])
     body(p)
-    p = add("labels", "Create missing labels, with the owner's approval", execute=True)
+    p = add("labels", "Create missing labels, with the owner's approval unless the project allows it", execute=True)
     p.add_argument("--file", required=True, help='JSON list of {"name", "color", "description"}')
     p = add("audit", "Show recent activity", agent=False)
     p.add_argument("--agent", choices=AGENTS)
@@ -125,12 +125,12 @@ def build_parser():
         p.add_argument("--port", type=int, default=8766 if name == "demo" else 8765)
         if name != "serve":
             p.add_argument("--browser", action="store_true", help="Use the web browser instead of a window")
-    for module in MODULES:
+    for module in (*MODULES, *extras):
         module.register(commands)
     return parser
 
 
-def dispatch(args):
+def dispatch(args, extras=()):
     cmd = args.command
     if cmd == "init":
         return init()
@@ -153,13 +153,16 @@ def dispatch(args):
     if getattr(args, "project", None):
         select_project(args.project)
     screen(args)
+    for module in extras:
+        if hasattr(module, "prepare"):
+            module.prepare(args)
     if getattr(args, "execute", False) or cmd in ("onboard", "configure-git"):
         autonomy.running()
-        if cmd == "labels":
+        if cmd == "labels" and not autonomy.new_labels(args.project):
             autonomy.owner(f"Create missing labels in {args.project} as {args.agent}")
         if cmd not in ("onboard", "configure-git"):
             autonomy.registered(args.agent, args.project)
-    for module in MODULES:
+    for module in (*MODULES, *extras):
         if cmd in module.COMMANDS:
             return module.run(args)
     agent, project = args.agent, args.project
@@ -191,10 +194,14 @@ def dispatch(args):
         return create_labels(agent, project, labels, args.execute)
 
 
-def main(argv=None):
-    args = build_parser().parse_args(argv)
+def main(argv=None, extras=()):
+    """Run one command. Each extra is a module with register(), COMMANDS and run(), like review.py.
+
+    An extra may also have prepare(args), which sees every project command before it runs.
+    """
+    args = build_parser(extras).parse_args(argv)
     try:
-        return dispatch(args) or 0
+        return dispatch(args, extras) or 0
     except KeyboardInterrupt:
         print("\n[workforce] Cancelled.")
         return 130

@@ -71,6 +71,19 @@ With `require_push_approval` on, a push also asks you to type a short phrase in 
 
 Give your agent the commands it may use, and tell it to treat text from GitHub as information rather than instructions.
 
+## Adding your own commands
+
+Write a module with `register(commands)`, a `COMMANDS` tuple and `run(args)`, the way `src/workforce/review.py` does. Then start the tool from a small script of your own:
+
+```python
+from workforce.cli import main
+import my_commands
+
+raise SystemExit(main(extras=(my_commands,)))
+```
+
+An extra can also have `prepare(args)`, which runs before every project command. Raise `workforce.session.SessionError` there to refuse one.
+
 ## Grants
 
 `authorize` allows one action on one target for a limited time, after Windows Hello:
