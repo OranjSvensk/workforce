@@ -1,0 +1,29 @@
+# Secrets and your own Workforce home folder
+*.pem
+.env
+.env.*
+/credentials/
+/logs/
+/workforce.json
+*.sqlite3
+*.jsonl
+
+# Agent files
+thoughts/
+agents/
+handoffs/
+HANDOFF*.md
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.claude/
+.codex/
+.gemini/
+
+# Generated files
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/

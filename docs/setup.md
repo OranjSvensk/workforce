@@ -1,0 +1,94 @@
+# Setup guide
+
+This takes about one GitHub App and one worktree per agent. Start with a single agent.
+
+## 1. Create your home folder
+
+```sh
+pip install ".[window]"
+workforce init
+```
+
+This creates `.workforce` in your user folder, holding `workforce.json`, `credentials/` and `logs/`. Set the `WORKFORCE_HOME` environment variable to keep it somewhere else. It will hold private keys, so keep it out of Git and out of synced folders, and make sure other accounts on the computer can't open it.
+
+## 2. Create a GitHub App for the agent
+
+In your organization's settings, open **Developer settings > GitHub Apps > New GitHub App**.
+
+| Setting | Value |
+|---|---|
+| Webhook | Off |
+| Contents, Issues, Pull requests | Read and write |
+| Checks, Commit statuses | Read-only |
+| Actions | Read-only, or read and write if agents may rerun failed jobs |
+| Workflows | Read and write, only if agents may change workflow files |
+| Where can it be installed | Only on this account |
+
+Generate a private key, then install the App on the repositories you want.
+
+## 3. Describe your agents and projects
+
+Edit `workforce.json`:
+
+- **`agents`**: the name, and the App's handle, such as `my-ada-app[bot]`. An agent called `Ada Birch` keeps its files in `credentials/ada-birch/`. For the companion you can pick a `symbol` (`acorn`, `ash`, `grove` or `linden`) and a colour.
+- **`projects`**: the repository, its default branch, your own checkout, and one worktree per agent.
+- **`policy`**: what agents may do alone. The starter file is cautious.
+
+Agents only act if they're listed in `policy.autonomous_agents`. An empty list means none of them can.
+
+## 4. Create the worktree
+
+A worktree is a second working folder that shares one repository's history.
+
+```sh
+git -C C:/code/my-project config extensions.worktreeConfig true
+git -C C:/code/my-project worktree add C:/code/my-project-ada -b agent/first-task
+```
+
+The `origin` address must be `https://github.com/<owner>/<repository>`.
+
+## 5. Connect the App
+
+Put the private key where this command tells you to, then run it again with the IDs from the App's settings:
+
+```sh
+workforce onboard ada my-project
+workforce onboard ada my-project --app-id 123 --client-id Iv1.example --installation-id 456
+workforce configure-git ada my-project
+workforce capabilities ada my-project --live
+```
+
+## 6. Do some work
+
+```sh
+workforce task-claim ada my-project first-task --area src/login
+workforce push ada my-project              # preview
+workforce push ada my-project --execute
+workforce draft-pr ada my-project agent/first-task <full commit SHA> --title "Fix login" --execute
+```
+
+With `require_push_approval` on, a push also asks you to type a short phrase in your own terminal.
+
+Give your agent the commands it may use, and tell it to treat text from GitHub as information rather than instructions.
+
+## Grants
+
+`authorize` allows one action on one target for a limited time, after Windows Hello:
+
+```sh
+workforce authorize ada my-project --task first-task --allow pr-close --target "12:<full commit SHA>" --hours 2
+workforce revoke ada my-project --task first-task
+```
+
+You can add your own names to `policy.custom_operations`, such as `deploy-preview`. Your scripts can then run `workforce permit-check` before doing that step.
+
+## Posting as yourself
+
+This lets agents draft posts that go out under your name once you approve them. It's off by default.
+
+1. Create one more GitHub App in the same organization with **Issues**, **Pull requests** and **Discussions** set to read and write, and nothing else. Turn on **Enable Device Flow** and keep user tokens expiring. No client secret is needed.
+2. Install it on the repository.
+3. Fill in the project's `owner_posts` with the App's Client ID and the repository's numeric ID, then set `enabled` and `policy.allow_owner_posts` to `true`. `gh api repos/<owner>/<repository> --jq .id` shows the ID.
+4. An agent saves a draft with `workforce owner-draft`. Open `workforce companion`, sign in with the code it shows, and approve the post.
+
+The sign-in lasts up to eight hours, stays in memory and is revoked when you sign out or quit. GitHub gives pull request comments and reviews the same permission. Workforce never sends a review, but the sign-in itself could.

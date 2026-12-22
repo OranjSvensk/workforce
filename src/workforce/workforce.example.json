@@ -1,0 +1,61 @@
+{
+  "organization": "your-org",
+  "owner": {
+    "name": "Your Name",
+    "github_username": "your-username"
+  },
+  "agents": {
+    "ada": {
+      "name": "Ada Birch",
+      "provider": "Anthropic",
+      "github_handle": "your-ada-app[bot]",
+      "color": "#16852B",
+      "symbol": "acorn"
+    },
+    "basil": {
+      "name": "Basil Elm",
+      "provider": "OpenAI",
+      "github_handle": "your-basil-app[bot]",
+      "color": "#BD7851",
+      "symbol": "ash"
+    }
+  },
+  "projects": {
+    "my-project": {
+      "repository": "your-org/my-project",
+      "default_branch": "main",
+      "primary_workspace": "C:/code/my-project",
+      "workspaces": {
+        "ada": "C:/code/my-project-ada",
+        "basil": "C:/code/my-project-basil"
+      },
+      "roles": {
+        "ada": "Features and tests",
+        "basil": "Reviews and documentation"
+      },
+      "required_checks": [],
+      "allow_peer_ready": false,
+      "owner_posts": {
+        "enabled": false,
+        "app_client_id": "",
+        "repository_id": 0,
+        "blocked_categories": []
+      }
+    }
+  },
+  "policy": {
+    "autonomous_agents": ["ada", "basil"],
+    "branch_prefix": "agent/",
+    "require_push_approval": true,
+    "require_fetch_approval": false,
+    "allow_own_close_reopen": false,
+    "allow_own_branch_cleanup": false,
+    "allow_draft_pr_fast_forward": false,
+    "allow_wildcard_pr_grant": false,
+    "allow_owner_posts": false,
+    "max_grant_hours": 24,
+    "ci_retry_limit": 1,
+    "delegated_eligibility": {},
+    "custom_operations": []
+  }
+}

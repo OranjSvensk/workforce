@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workforce</title>
+<link rel="stylesheet" href="/web/companion.css">
+</head>
+<body>
+<header>
+  <h1 id="project">Workforce</h1>
+  <label class="picker" hidden><span class="sr">Project</span><select id="projects"></select></label>
+  <p id="branch"></p>
+</header>
+<p id="banner" role="status" hidden></p>
+<div id="signin" hidden>
+  <span id="signin-text" role="status"></span>
+  <strong id="signin-code" hidden></strong>
+  <a id="signin-open" href="https://github.com/login/device" target="_blank" rel="noreferrer" hidden>Open GitHub</a>
+  <button id="signout" class="link" type="button">Sign out</button>
+</div>
+<main>
+  <section aria-labelledby="needs-title">
+    <div class="head"><h2 id="needs-title">Needs you</h2><button id="check" class="quiet" type="button">Check GitHub</button></div>
+    <ul id="needs"></ul>
+  </section>
+  <section aria-labelledby="now-title">
+    <div class="head"><h2 id="now-title">Now</h2></div>
+    <ul id="agents"></ul>
+  </section>
+</main>
+<footer>
+  <p id="message" role="status"></p>
+  <button id="pause" type="button">Pause all agents</button>
+</footer>
+<script src="/web/companion.js"></script>
+</body>
+</html>

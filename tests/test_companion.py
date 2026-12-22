@@ -1,0 +1,148 @@
+"""The companion's page, its buttons and the demo. Nothing here reaches GitHub."""
+import http.client
+import json
+import tempfile
+import threading
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from workforce import autonomy, demo, server
+from workforce.companion_data import needs_you
+
+NOW = datetime(2026, 1, 5, 12, tzinfo=timezone.utc)
+REPO, NAMES = "org/orchard", {"ada": "Ada", "basil": "Basil"}
+
+
+def entry(operation, status="success", minutes=5, **extra):
+    at = NOW - timedelta(minutes=minutes)
+    return {"timestamp": at.isoformat(), "at": at, "agent": "basil", "repository": REPO,
+            "operation": operation, "status": status, **extra}
+
+
+def needs(entries, tasks=(), saved=None, dismissed=()):
+    return needs_you(entries, list(tasks), REPO, saved or {}, NAMES, set(dismissed), NOW)
+
+
+class NeedsYouTests(unittest.TestCase):
+    def test_ready_pr_waits_until_github_says_it_is_finished(self):
+        log = [entry("pr-ready", minutes=n, number=n) for n in range(1, 41)]
+        self.assertEqual(len(needs(log)), 40)
+        for live in ({"merged": True}, {"state": "closed"}, {"draft": True}):
+            self.assertEqual(needs(log, saved={str(n): live for n in range(1, 41)}), [])
+        self.assertEqual(needs([entry("pr-ready", minutes=60 * 24 * 15, number=7)]), [])
+
+    def test_unconfirmed_write_clears_after_a_success_or_dismissal(self):
+        lost = entry("pr.comment", "unconfirmed", number=3)
+        item = needs([lost])[0]
+        self.assertIn("PR comment on #3 wasn't confirmed", item["title"])
+        self.assertEqual(needs([lost, entry("pr.comment", minutes=1, number=3)]), [])
+        self.assertEqual(needs([lost], dismissed=[item["id"]]), [])
+
+    def test_blocked_task_shows_its_note(self):
+        found = needs([], [{"id": "t1", "owner": "basil", "state": "blocked", "note": "Which colour?"}])
+        self.assertEqual((found[0]["title"], found[0]["detail"]), ("Basil is blocked on t1", "Which colour?"))
+
+
+class CheckResultTests(unittest.TestCase):
+    def test_result(self):
+        def run(conclusion, status="completed"):
+            return {"status": status, "conclusion": conclusion}
+        for runs, expected in (([], "none"), ([run("success"), run("skipped")], "success"), ([run("skipped")], "none"),
+                               ([run("success"), run("failure")], "failure"), ([run(None, "queued")], "pending")):
+            self.assertEqual(server.check_result({"check_runs": runs}), expected)
+
+
+class PageTests(unittest.TestCase):
+    """Runs the real server over the demo's home folder."""
+
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(folder.cleanup)
+        cls.home = Path(folder.name)
+        with patch.object(autonomy, "DB", cls.home / "logs" / "workforce-state.sqlite3"):
+            demo.build(cls.home)
+        cls.hub = server.Hub(cls.home)
+        cls.httpd = server.make_server(0, cls.hub)
+        cls.port = cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+        cls.addClassCleanup(cls.httpd.server_close)
+        cls.addClassCleanup(cls.httpd.shutdown)
+
+    def request(self, method, path, body=None, **headers):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        connection.request(method, path, None if body is None else json.dumps(body), headers)
+        response = connection.getresponse()
+        raw = response.read()
+        connection.close()
+        return response, raw
+
+    def post(self, path, body=None):
+        response, raw = self.request("POST", path, body or {}, **{"X-Workforce": "1"})
+        return response.status, json.loads(raw)
+
+    def view(self):
+        return json.loads(self.request("GET", "/api/companion")[1])
+
+    def test_view_combines_git_tasks_log_and_drafts(self):
+        found = self.view()
+        agents = {agent["id"]: agent for agent in found["agents"]}
+        self.assertEqual((agents["ada"]["branch"], agents["ada"]["changed_files"]), ("agent/leaf-icons", 1))
+        self.assertEqual((agents["basil"]["unpushed"], agents["basil"]["symbol"]), (1, "ash"))
+        self.assertEqual([task["id"] for task in agents["basil"]["tasks"]], ["faster-search"])
+        self.assertEqual({item["kind"] for item in found["needs_you"]}, {"draft", "blocked", "pr", "log"})
+        self.assertTrue(found["owner"]["enabled"])
+
+    def test_page_only_loads_its_own_files(self):
+        for path in server.PAGES:
+            response, raw = self.request("GET", path)
+            self.assertEqual(response.status, 200)
+            self.assertIn("default-src 'none'", response.headers["Content-Security-Policy"])
+            self.assertNotIn(b"innerHTML", raw)
+        self.assertEqual(self.request("GET", "/web/../server.py")[0].status, 404)
+
+    def test_other_websites_are_refused(self):
+        self.assertEqual(self.request("GET", "/api/companion", Host="evil.example")[0].status, 403)
+        with patch.object(self.hub, "run") as run:
+            for headers in ({}, {"X-Workforce": "1", "Origin": "https://evil.example"}):
+                self.assertEqual(self.request("POST", "/api/companion/pause", {}, **headers)[0].status, 403)
+            run.assert_not_called()
+
+    def test_resume_works_while_paused_and_reports_a_refusal(self):
+        marker = self.home / "logs" / "PAUSED"
+        marker.touch()
+        self.addCleanup(marker.unlink)
+        self.assertTrue(self.view()["paused"])
+        self.assertEqual(self.post("/api/companion/owner/post", {"digest": "a" * 64})[1]["error"], "Workforce is paused.")
+        with patch.object(self.hub, "run", return_value=(False, "[workforce] Windows Hello was declined.")) as run:
+            self.assertEqual(self.post("/api/companion/resume"), (409, {"error": "Windows Hello was declined."}))
+        self.assertEqual(run.call_args.args, ("resume",))
+
+    def test_check_saves_results_and_reports_failures(self):
+        self.addCleanup(self.hub.save, dict.clear)
+        ci = {"check_runs": [{"status": "completed", "conclusion": "success"}]}
+        answers = {"ci": (True, "[OK] Signed in\n" + json.dumps({"ci": ci})), "pr": (False, "[workforce] Not allowed.")}
+        with patch.object(self.hub, "run", side_effect=lambda kind, *_: answers[kind]):
+            self.assertEqual(self.post("/api/companion/check"), (200, {"checked": 1, "failed": 1, "reason": "Not allowed."}))
+        self.assertEqual(self.view()["default_branch"]["result"], "success")
+
+    def test_dismiss_only_accepts_log_items(self):
+        self.addCleanup(self.hub.save, dict.clear)
+        item = next(i for i in self.view()["needs_you"] if i["kind"] == "log")
+        self.assertEqual(self.post("/api/companion/dismiss", {"id": "pr:14"})[0], 400)
+        self.assertEqual(self.post("/api/companion/dismiss", {"id": item["id"]})[0], 200)
+        self.assertNotIn(item["id"], [i["id"] for i in self.view()["needs_you"]])
+
+    def test_broken_registry_gives_a_clear_answer(self):
+        path = self.home / "workforce.json"
+        good = path.read_text(encoding="utf-8")
+        self.addCleanup(path.write_text, good, encoding="utf-8")
+        path.write_text("{oops", encoding="utf-8")
+        response, raw = self.request("GET", "/api/companion")
+        self.assertEqual((response.status, "workforce.json" in json.loads(raw)["error"]), (500, True))
+
+
+if __name__ == "__main__":
+    unittest.main()
