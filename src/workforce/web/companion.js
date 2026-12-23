@@ -126,11 +126,30 @@ function agentItem(agent) {
   const text = task ? task.title : agent.reviews.length ? `Reviewing ${agent.reviews[0]}` : "No task";
   doing.append(el("span", "title", agent.name.split(" ")[0]), el("span", "soft line", text));
   const state = agent.new_reply ? el("span", "unread", "New reply")
-    : el("span", agent.active ? "good" : "soft", agent.active ? "Working" : agent.last_at ? ago(agent.last_at) : "");
+    : el("span", agent.active ? "good" : "soft", agent.away ? "Away" : agent.usage?.out ? outUntil(agent.usage.until) : agent.active ? "Working" : agent.last_at ? ago(agent.last_at) : "");
   row.append(symbol(agent.id), doing, state);
   row.addEventListener("click", () => openChat(agent.id));
   li.append(row);
   return li;
+}
+
+function when(stamp) {
+  const date = new Date(stamp), soon = date - Date.now() < 72000000;
+  return date.toLocaleString([], soon ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" });
+}
+const outUntil = (stamp) => stamp ? `Out until ${when(stamp)}` : "Out of usage";
+
+function planUsage(usage) {
+  const box = el("div", "plan");
+  for (const limit of usage?.rows || []) {
+    const line = el("div", "limit"), bar = el("progress");
+    bar.max = 100; bar.value = limit.used; bar.setAttribute("aria-label", `${limit.label}, ${limit.used}% used`);
+    if (limit.used >= 90) bar.className = "high";
+    line.append(el("span", "", limit.label), bar, el("span", "", `${limit.used}%`));
+    if (limit.resets) line.title = `Resets ${new Date(limit.resets).toLocaleString()}`;
+    box.append(line);
+  }
+  return box;
 }
 
 function aboutAgent(agent) {
@@ -148,8 +167,51 @@ function aboutAgent(agent) {
   if (agent.changed_files) where.push(plural(agent.changed_files, "changed file"));
   if (agent.unpushed) where.push(`${plural(agent.unpushed, "commit")} not pushed`);
   parts.push(el("p", "soft where", where.join(", ")));
-  $("about-title").textContent = agent.tasks.length ? `Working on: ${agent.tasks[0].title}` : "No task right now";
+  $("about-title").textContent = agent.tasks.length ? `${agent.active ? "Working on" : "Last task"}: ${agent.tasks[0].title}` : "No task right now";
+  if (!asking) manage(agent);
   $("about-more").replaceChildren(...parts);
+}
+
+// Away, and freeing a branch --------------------------------------------------
+let asking = false;
+function manage(agent) {
+  const name = agent.name.split(" ")[0], row = el("div", "choices"), line = [];
+  if (agent.usage) line.push(planUsage(agent.usage));
+  if (agent.usage?.out) line.push(el("p", "soft", `${name}'s plan is used up. ${agent.usage.until ? `It resets ${when(agent.usage.until)}.` : ""}`));
+  const others = Object.values(people).filter((other) => other.id !== agent.id && !other.away && !other.usage?.out);
+  const gone = agent.away || agent.usage?.out;
+  if (!agent.away) row.append(button("Mark away", "link", () => tend("away")));
+  else {
+    line.push(el("p", "soft", agent.away.branch ? `${name} is away. ${agent.away.branch} is free for someone else.` : `${name} is away.`));
+    row.append(button(`${name}'s back`, "link", () => tend("back")));
+  }
+  if (gone) {
+    if (!agent.away?.branch && agent.branch) row.append(button("Free the branch…", "link", () => askFree(name)));
+    if (agent.tasks.length) for (const other of others) {
+      row.append(button(`Give tasks to ${other.name.split(" ")[0]}`, "link", () => tend("give", { to: other.id })));
+    }
+  }
+  $("manage").replaceChildren(...line, row); fit();
+}
+async function tend(action, extra) {
+  asking = true;
+  $("manage").replaceChildren(el("p", "soft", "Working on it…")); fit();
+  let text, failed = false;
+  try { text = (await call(`/api/companion/agent/${action}`, { agent: talking, ...extra })).text; }
+  catch (error) { text = error.message; failed = true; }
+  asking = false; drawn = "";
+  await refresh();
+  if (failed || action !== "away") { $("manage").prepend(el("p", "soft said-back", text)); fit(); }
+}
+async function askFree(name) {
+  asking = true;
+  let text, ok = true;
+  try { text = (await call("/api/companion/agent/free-preview", { agent: talking })).text.split("\n").slice(0, -1).join("\n"); }
+  catch (error) { text = error.message; ok = false; }
+  const row = el("div", "choices");
+  if (ok) row.append(button("Free it", "main", () => tend("free")));
+  row.append(button(ok ? "Cancel" : "OK", "", () => { asking = false; manage(people[talking]); }));
+  $("manage").replaceChildren(el("p", "soft said-back", ok ? `${text}\nMake sure ${name}'s app is closed.` : text), row); fit();
 }
 
 // Chat ----------------------------------------------------------------------
@@ -161,7 +223,7 @@ function showChat(on) {
   drawn = ""; refresh();
 }
 function openChat(id) {
-  talking = id; heard = "";
+  talking = id; heard = ""; asking = false;
   const name = people[id].name.split(" ")[0];
   $("about").open = false; $("log").replaceChildren();
   $("text").value = unsent[id] || ""; $("text").placeholder = `Message ${name}`;

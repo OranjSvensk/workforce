@@ -5,7 +5,7 @@ import re
 import shutil
 from pathlib import Path
 
-from . import __version__, autonomy, operations, owner_post, review, team
+from . import __version__, autonomy, operations, owner_post, presence, review, team
 from .audit import AUDIT_FILE, audit_lines
 from .auth import AGENTS, REGISTRY_AGENTS, ROOT, load_config, verify_agent_config
 from .draft_pr import DraftPullError, draft_pull_request
@@ -18,7 +18,7 @@ from .session import (SessionError, assignment, configure_git, select_project, s
                       verified_app_config)
 from .status import PullRequestReadError, read_status
 
-MODULES = (operations, autonomy, team, review, owner_post)
+MODULES = (operations, autonomy, team, review, owner_post, presence)
 SHOWN_ERRORS = (DraftPullError, FetchError, IssueError, OnboardingError, PullRequestReadError, PushError, SessionError)
 
 

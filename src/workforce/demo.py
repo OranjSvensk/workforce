@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .chat import Chats
+from .usage import Usage, row
 
 DEMO_REPOSITORY = "example/orchard"
 AGENTS = {"ada": ("Ada Birch", "#16852B", "acorn"), "basil": ("Basil Elm", "#BD7851", "ash"),
@@ -26,6 +27,10 @@ def build(home):
     logs.mkdir()
     main.mkdir(parents=True)
     git(main, "init", "-b", "main")
+    git(main, "remote", "add", "origin", f"https://github.com/{DEMO_REPOSITORY}")
+    git(main, "config", "extensions.worktreeConfig", "true")
+    for key, value in (("user.name", "Demo"), ("user.email", "demo@example.com")):
+        git(main, "config", key, value)
     (main / "README.md").write_text("# Orchard\n", encoding="utf-8")
     git(main, "add", ".")
     git(main, "commit", "-m", "Planted the first tree")
@@ -90,6 +95,7 @@ def demo_hub(home):
     hub = DemoHub(home)
     hub.owner = DemoOwner()
     hub.chats = DemoChats(home, hub.registry)
+    hub.usage = Usage(lambda app: [row("5 hours", 35, None), row("Week", 60, None)])
     return hub
 
 

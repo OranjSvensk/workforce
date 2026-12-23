@@ -12,6 +12,7 @@ from unittest.mock import patch
 from workforce import autonomy, demo, server
 from workforce.companion import place
 from workforce.companion_data import needs_you, plain_title
+from workforce.usage import Usage
 
 NOW = datetime(2026, 1, 5, 12, tzinfo=timezone.utc)
 REPO, NAMES = "org/orchard", {"ada": "Ada", "basil": "Basil"}
@@ -92,6 +93,7 @@ class PageTests(unittest.TestCase):
         with patch.object(autonomy, "DB", cls.home / "logs" / "workforce-state.sqlite3"):
             demo.build(cls.home)
         cls.hub = server.Hub(cls.home)
+        cls.hub.usage = Usage(lambda app: [])
         cls.httpd = server.make_server(0, cls.hub)
         cls.port = cls.httpd.server_address[1]
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -161,6 +163,38 @@ class PageTests(unittest.TestCase):
         self.assertEqual(self.post("/api/companion/dismiss", {"id": "pr:14"})[0], 400)
         self.assertEqual(self.post("/api/companion/dismiss", {"id": item["id"]})[0], 200)
         self.assertNotIn(item["id"], [i["id"] for i in self.view()["needs_you"]])
+
+    def test_away_free_and_give_over_http(self):
+        agent = "/api/companion/agent"
+        self.assertEqual(self.request("POST", agent + "/away", {"agent": "ada"})[0].status, 403)
+        with patch.object(self.hub, "run", return_value=(True, "Marked as away.")) as run:
+            self.assertEqual(self.post(agent + "/away", {"agent": "ada"}), (200, {"text": "Marked as away."}))
+            self.assertEqual(run.call_args.args, ("away", "ada", "orchard"))
+            self.post(agent + "/free-preview", {"agent": "ada"})
+            self.assertNotIn("--execute", run.call_args.args)
+            self.post(agent + "/give", {"agent": "ada", "to": "basil"})
+            self.assertEqual(run.call_args.args[:6], ("handoff", "ada", "orchard", "leaf-icons", "--to", "basil"))
+            for path, body in (("/give", {"agent": "ada"}), ("/merge", {"agent": "ada"}), ("/free", {"agent": "x"})):
+                self.assertEqual(self.post(agent + path, body)[0], 404)
+
+    def test_away_shows_until_the_agent_works_again(self):
+        now = datetime.now(timezone.utc)
+        for since, branch, away in ((now, None, True), (now - timedelta(hours=1), None, False), (now - timedelta(hours=1), "agent/x", True)):
+            with patch.object(self.hub, "away", return_value={"ada": {"since": since.isoformat(), "branch": branch}}):
+                found = next(a for a in self.view()["agents"] if a["id"] == "ada")
+            self.assertEqual((bool(found["away"]), found["active"]), (away, not away))
+
+    def test_an_agent_out_of_usage_is_not_working(self):
+        with patch.object(self.hub.usage, "of", return_value={"rows": [], "out": True, "until": None}):
+            self.assertEqual({a["active"] for a in self.view()["agents"]}, {False})
+
+    def test_the_companions_own_checks_are_not_work(self):
+        path, now = self.home / "logs" / "audit.jsonl", datetime.now(timezone.utc).isoformat()
+        good = path.read_text(encoding="utf-8")
+        self.addCleanup(path.write_text, good, encoding="utf-8")
+        path.write_text("\n".join(json.dumps({"timestamp": now, "agent": "clover", "repository": "example/orchard", "operation": o,
+                                              "status": "success"}) for o in ("branch_ci.read", "pull_request.read")), encoding="utf-8")
+        self.assertFalse(next(a for a in self.view()["agents"] if a["id"] == "clover")["active"])
 
     def test_chat_over_http(self):
         def run(turn, key, app, workspace, thread, prompt):

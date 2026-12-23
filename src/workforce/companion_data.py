@@ -10,6 +10,8 @@ import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .presence import NOT_WORK
+
 ACTIVE_MINUTES = 10
 PR_DAYS = 14
 LOG_DAYS = 3
@@ -140,16 +142,20 @@ def summary(state, entries, dismissed=(), now=None, drafts=()):
     """Shape the server's state into the companion's two views."""
     now = now or datetime.now(timezone.utc)
     queue, repository = state["coordination"], state["repository"]
-    last = {e.get("agent"): e for e in entries if e.get("repository") == repository}
+    last = {e.get("agent"): e for e in entries if e.get("repository") == repository and e.get("operation") not in NOT_WORK}
     agents = []
     for desk in state["desks"]:
         seen = last.get(desk["id"])
         tasks = [t for t in queue["tasks"] if t.get("owner") == desk["id"] and t.get("state") != "blocked"]
         tasks.sort(key=lambda t: updated(t) or "", reverse=True)
         reviews = [plain_title(t["id"]) for t in queue["tasks"] if t.get("reviewer") == desk["id"]]
+        away = desk.get("away")
+        if away and not away.get("branch") and seen and seen["at"] > datetime.fromisoformat(away["since"]):
+            away = None  # it has done something since, so it's back
         agents.append({
+            "away": {"note": away.get("note"), "branch": away.get("branch")} if away else None,
             "id": desk["id"], "name": desk["name"], "color": desk["color"],
-            "active": bool(seen and now - seen["at"] < timedelta(minutes=ACTIVE_MINUTES)),
+            "active": bool(not away and seen and now - seen["at"] < timedelta(minutes=ACTIVE_MINUTES)),
             "last_at": seen["timestamp"] if seen else None,
             "tasks": [{"id": t["id"], "title": plain_title(t["id"]), "state": t["state"], "note": t.get("note"),
                        "updated": updated(t)} for t in tasks],

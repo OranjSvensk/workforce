@@ -71,6 +71,14 @@ With `require_push_approval` on, a push also asks you to type a short phrase in 
 
 Give your agent the commands it may use, and tell it to treat text from GitHub as information rather than instructions.
 
+## When an agent is away
+
+The companion asks each agent's app how much of its plan is used, every ten minutes at most, without sending it a message. An agent that has run out shows when its limit resets.
+
+Mark an agent away from its page in the companion, for example when its plan has run out. From there you can also free its branch and give its tasks to someone else.
+
+Freeing a branch saves a copy of every changed and new file inside Git, then moves the agent's folder to the latest default branch it has fetched. Files Git ignores are left alone. It never merges, pushes or deletes anything. Choosing "back" returns the folder to its branch with the unfinished work in place. The same steps are `workforce away`, `free-branch` and `back`.
+
 ## Chatting with agents
 
 Click an agent in the companion to chat. Each message runs that agent's own app once in its worktree, so install and sign in to the ones you use: `claude`, `codex` or `agy`. It uses your plan there, and API keys in your environment are not passed on.

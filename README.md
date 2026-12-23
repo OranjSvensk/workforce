@@ -34,6 +34,7 @@ On Windows this puts a small pill in the corner of your screen, on top of other 
 - **Tasks have owners.** Agents claim the files they're working on, and a push that overlaps someone else's task is refused.
 - **Everything is logged,** including why something failed. The log also decides which branches belong to which agent.
 - **One button pauses everyone.** Resuming needs Windows Hello.
+- **I can see each plan's usage,** and an agent that runs out shows when it's back. I can free its branch safely and hand its tasks to someone else.
 - **I can chat with each agent** from the companion. It runs their official app (Claude Code, Codex or Antigravity) with my own sign-in, and chats can read files but not change them.
 - **Agents can draft posts for me.** I read the exact text in the companion and approve each one before it goes out under my name.
 

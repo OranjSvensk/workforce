@@ -16,6 +16,7 @@ from .auth import ROOT
 from .chat import Chats
 from .companion_data import AuditLog, ready_prs, summary
 from .owner_session import OwnerSession, waiting_drafts
+from .usage import Usage
 
 WEB = Path(__file__).with_name("web")
 PAGES = {"/": ("companion.html", "text/html"), "/web/companion.css": ("companion.css", "text/css"),
@@ -72,6 +73,7 @@ class Hub:
         self.home = Path(home)
         self.audit_log = AuditLog(self.home / "logs" / "audit.jsonl")
         self.owner = OwnerSession(command)
+        self.usage = Usage()
         self.chats = Chats(self.home, self.registry, lambda project: self.queue(project)["tasks"])
         self._file_lock, self._pause_lock = threading.Lock(), threading.Lock()
 
@@ -117,21 +119,41 @@ class Hub:
                 found["error"] = "The task queue can't be read right now."
         return found
 
+    def away(self, project):
+        import sqlite3
+        path = self.home / "logs" / "workforce-state.sqlite3"
+        if not path.is_file():
+            return {}
+        try:
+            db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)
+            try:
+                return {agent: json.loads(data) for agent, data in
+                        db.execute("SELECT agent, data FROM away WHERE project=?", (project,))}
+            finally:
+                db.close()
+        except (sqlite3.Error, ValueError):
+            return {}  # nobody has been marked away yet
+
     def view(self, project):
         registry, saved = self.registry(), self.saved()
         target, agents = registry["projects"][project], registry["agents"]
         default = target["default_branch"]
         with ThreadPoolExecutor(max_workers=4) as pool:
             trees = dict(zip(target["workspaces"], pool.map(lambda p: worktree(p, default), target["workspaces"].values())))
+        away = self.away(project)
         state = {"project": project, "projects": self.projects(), "repository": target["repository"],
                  "default_branch": default, "coordination": self.queue(project),
                  "ci": saved.get("checks", {}).get(project, {}),
-                 "desks": [{"id": a, "name": agents[a]["name"], "color": agents[a].get("color", "#888888"), **trees[a]}
+                 "desks": [{"id": a, "name": agents[a]["name"], "color": agents[a].get("color", "#888888"),
+                            "away": away.get(a), **trees[a]}
                            for a in target["workspaces"] if a in agents]}
         found = summary(state, self.audit_log.entries(), saved.get("dismissed", []),
                         drafts=waiting_drafts(self.home, project))
         for agent in found["agents"]:
             agent["symbol"] = agents[agent["id"]].get("symbol")
+            agent["usage"] = self.usage.of(agents[agent["id"]])
+            if agent["usage"] and agent["usage"]["out"]:
+                agent["active"] = False
             newest = self.chats.newest(project, agent["id"])
             agent["new_reply"] = bool(newest and newest > saved.get("seen", {}).get(f"{project}--{agent['id']}", ""))
         enabled = (registry.get("policy", {}).get("allow_owner_posts") is True
@@ -197,6 +219,22 @@ class Hub:
     def dismiss(self, item):
         self.save(lambda data: data.update(dismissed=[*[i for i in data.get("dismissed", []) if i != item], item][-200:]))
 
+
+    def presence(self, project, agent, action):
+        """Run away, free-branch or back. Returns (worked, what the command said)."""
+        words = {"away": ["away"], "free-preview": ["free-branch"], "free": ["free-branch", "--execute"],
+                 "back": ["back", "--execute"]}[action]
+        ok, output = self.run(words[0], agent, project, *words[1:], timeout=120)
+        return ok, output if ok else self.last_line(output)
+
+    def give(self, project, agent, to):
+        """Hand every open task to someone else. Returns (worked, what happened)."""
+        tasks = [t["id"] for t in self.queue(project)["tasks"] if t.get("owner") == agent]
+        for task in tasks:
+            ok, output = self.run("handoff", agent, project, task, "--to", to, "--note", "Handed over by the owner")
+            if not ok:
+                return False, f"{task}: {self.last_line(output)}"
+        return True, f"Handed over {len(tasks)} task{'' if len(tasks) == 1 else 's'}."
 
     def seen(self, project, agent):
         newest = self.chats.newest(project, agent)
@@ -293,6 +331,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.error("Unknown project.", 404)
         if path == "/api/companion/check":
             return self.answer(hub.check_github(project))
+        if path.startswith("/api/companion/agent/"):
+            agent, action = self.agent(project, body.get("agent")), path.rsplit("/", 1)[1]
+            to = self.agent(project, body.get("to")) if action == "give" else None
+            if not agent or action not in ("away", "free-preview", "free", "back", "give") or (action == "give" and not to):
+                return self.error("Unknown agent.", 404)
+            ok, text = hub.give(project, agent, to) if to else hub.presence(project, agent, action)
+            return self.answer({"text": text}) if ok else self.error(text)
         if path.startswith("/api/companion/chat/"):
             agent, action = self.agent(project, body.get("agent")), path.rsplit("/", 1)[1]
             if not agent or action not in ("send", "stop", "fresh", "seen"):
