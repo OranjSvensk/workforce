@@ -91,7 +91,7 @@ The app is chosen from the agent's `provider` (`Anthropic`, `OpenAI` or `Google`
 
 **Everyone** asks several agents the same question. They answer in turn for one to three rounds, then stop. Each answer uses that agent's plan.
 
-**Start as real work** copies your message and opens the agent's own app in its folder, where it can change files. You paste and send it yourself. Set `"work_command"` on an agent to open something else, such as `["codex", "app", "{folder}"]`, and `work_intro` at the top of the file to add your own standing instructions to every request.
+**Start as real work** copies your message and opens the agent's own app in its folder, where it can change files. You paste and send it yourself. Set `"work_command"` on an agent to open something else, such as `["codex", "app", "{folder}"]`. It can also be a desktop app's own link, such as `"claude://code/new?q={text}&folder={folder}"`, which fills in the message for you. Add `work_intro` at the top of the file to put your own standing instructions in every request.
 
 ## Adding your own commands
 

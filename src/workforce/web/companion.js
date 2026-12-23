@@ -312,7 +312,7 @@ function seats() {
 async function startWork() {
   const text = $("text").value.trim() || lastSaid;
   if (!text) return aside("Write what you want done first.");
-  try { aside((await call("/api/companion/agent/work", { agent: talking, text })).text); $("text").value = ""; } catch (error) { aside(error.message); }
+  try { aside((await call("/api/companion/agent/work", { agent: talking, text })).text); } catch (error) { aside(error.message); }
 }
 function showChat(on) {
   $("chat").hidden = $("back").hidden = !on;
@@ -367,7 +367,7 @@ async function listen() {
 }
 function aside(text) {
   if ($("log").lastChild?.textContent === text) return;
-  $("log").append(el("div", "said aside", text)); $("log").scrollTop = $("log").scrollHeight; heard = ""; fit();
+  $("log").append(el("div", "said aside", text)); $("log").scrollTop = $("log").scrollHeight; fit();
 }
 async function chatAct(action, extra) {
   try { await call(`/api/companion/chat/${action}`, { agent: talking, ...extra }); await listen(); return true; }
