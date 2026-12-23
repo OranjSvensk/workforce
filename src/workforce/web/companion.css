@@ -26,18 +26,15 @@ ul { list-style: none; margin: 0; padding: 0; }
 #needs > li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-wrap: anywhere; }
 #agents > li { border-top: 1px solid var(--line); }
 #agents > li:first-child { border-top: 0; }
-summary { list-style: none; cursor: pointer; padding: 9px 0; }
-summary::-webkit-details-marker { display: none; }
 .title { font-weight: 600; }
 .row { display: flex; align-items: center; gap: 9px; }
 .row > .title { flex: 1; }
 .doing { flex: 1; min-width: 0; display: flex; gap: 8px; align-items: baseline; }
 .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .soft { color: var(--soft); font-size: 12.5px; }
-summary > .good { font-size: 12.5px; }
 .good { color: var(--good); } .bad { color: var(--bad); }
-.task { margin: 0 0 8px 24px; overflow-wrap: anywhere; }
-.where { margin: 0 0 10px 24px; overflow-wrap: anywhere; }
+.task { margin: 0 0 8px; overflow-wrap: anywhere; }
+.where { margin: 0 0 6px; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; }
 .symbol { flex: none; width: 15px; height: 15px; }
 .glyph { width: 14px; height: 14px; flex: none; }
@@ -54,6 +51,7 @@ body.small { display: block; overflow: hidden; background: var(--card); }
 .mark::after { content: ""; position: absolute; right: -3px; bottom: -2px; width: 7px; height: 7px; border-radius: 50%;
                background: var(--off); border: 1.5px solid var(--card); }
 .mark.on::after { background: var(--good); }
+.mark.new::after { background: var(--accent); }
 .count { min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--warn-bg); color: var(--text);
          font-size: 12px; font-weight: 600; text-align: center; }
 #signin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; padding: 7px 14px;
@@ -62,7 +60,22 @@ body.small { display: block; overflow: hidden; background: var(--card); }
 .draft-title { font-weight: 600; margin-top: 8px; }
 .draft { margin: 8px 0; padding: 8px 10px; max-height: 260px; overflow-y: auto; white-space: pre-wrap;
          background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
-.choices { display: flex; gap: 8px; margin: 4px 0; }
+.person { width: 100%; padding: 9px 0; border: 0; border-radius: 0; background: none; text-align: left; }
+.person > .good, .unread { font-size: 12.5px; }
+.person:hover .title { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.unread { padding: 0 7px; border-radius: 9px; background: var(--warn-bg); font-weight: 600; }
+#chat { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0 14px 10px; }
+#about { font-size: 12.5px; color: var(--soft); }
+#about summary { cursor: pointer; padding: 2px 0 8px; }
+#about-more { max-height: 180px; overflow-y: auto; }
+#log { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 60px; padding: 2px 0 10px; overflow-y: auto; }
+.desk #log { max-height: 320px; }
+.said { max-width: 88%; padding: 7px 11px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; flex: none; }
+.said.them { align-self: flex-start; background: var(--card); border: 1px solid var(--line); }
+.said.you { align-self: flex-end; background: var(--warn-bg); }
+.said.aside { max-width: 100%; padding: 2px 0; color: var(--soft); font-size: 12.5px; }
+textarea { width: 100%; resize: none; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; font: inherit; }
+.choices { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
 .choices button { padding: 5px 12px; }
 button.main { border-color: var(--accent); }
 .note { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

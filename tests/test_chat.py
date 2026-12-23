@@ -1,0 +1,129 @@
+"""Chat, with pretend agents. No real app is started and no message is sent."""
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from workforce import chat
+
+REGISTRY = {"agents": {"ada": {"name": "Ada Birch", "provider": "Anthropic"}, "basil": {"name": "Basil Elm", "provider": "OpenAI"},
+                       "clover": {"name": "Clover Pine", "provider": "Google"}, "dill": {"name": "Dill", "provider": "Local"}},
+            "projects": {"game": {"roles": {"ada": "Engineer."}, "workspaces": dict.fromkeys(("ada", "basil", "clover", "dill"), ".")}}}
+
+
+class CommandTests(unittest.TestCase):
+    def test_every_app_is_read_only_and_resumes(self):
+        with patch.object(chat.shutil, "which", side_effect=lambda name: name):
+            for app, needed in (("claude", ["--restricted", "Read,Grep,Glob", "--strict-mcp-config", "--resume"]),
+                                ("codex", ["read-only", "--ignore-user-config", "resume"]), ("agy", ["plan", "--sandbox", "--conversation"])):
+                command, stdin = chat.command_for(app, "w", "T1", "--hello & del")
+                self.assertTrue(set(needed) <= set(command), command)
+                self.assertIn("T1", command)
+                self.assertFalse([part for part in command if "danger" in part or "skip-perm" in part])
+                # Text goes in on standard input, or as one value that can't become an option.
+                self.assertTrue(stdin == "--hello & del" or command[-1] == "--print=--hello & del")
+
+    def test_api_keys_and_parent_sessions_are_not_passed_on(self):
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "x", "OPENAI_API_KEY": "x", "GEMINI_API_KEY": "x", "CLAUDECODE": "1",
+                                     "CLAUDE_CODE_SESSION_ID": "x", "CODEX_HOME": "h"}):
+            env = chat.child_env()
+        self.assertFalse([k for k in env if "API_KEY" in k or k.startswith("CLAUDE_CODE") or k == "CLAUDECODE"])
+        self.assertEqual(env["CODEX_HOME"], "h")
+        self.assertIn("PATH", {k.upper() for k in env})
+
+    def test_replies_and_errors_are_read(self):
+        def lines(*items):
+            return "\n".join(["starting up", *map(json.dumps, items)])
+        cases = (("claude", lines({"session_id": "a", "result": " Hi "}), ("Hi", "a", None)),
+                 ("claude", lines({"session_id": "a", "is_error": True, "result": "Please run /login"}), (None, "a", "Please run /login")),
+                 ("codex", lines({"type": "thread.started", "thread_id": "b"}, {"type": "error", "message": "retrying"},
+                                 {"type": "item.completed", "item": {"type": "agent_message", "text": "Yo"}}), ("Yo", "b", None)),
+                 ("codex", lines({"type": "turn.failed", "error": {"message": "Usage limit"}}), (None, None, "Usage limit")),
+                 ("agy", lines({"conversation_id": "c", "response": "Hey", "status": "SUCCESS"}), ("Hey", "c", None)),
+                 ("agy", lines({"conversation_id": "c", "error": "Quota"}), (None, "c", "Quota")), ("claude", "", (None, None, None)))
+        for app, output, expected in cases:
+            self.assertEqual(chat.read_reply(app, output), expected)
+
+
+class ChatTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        self.chats = chat.Chats(folder.name, lambda: REGISTRY)
+        self.addCleanup(self.chats.close)
+        self.prompts = []
+
+    def answer(self, *replies):
+        replies = iter(replies)
+
+        def run(turn, key, app, workspace, thread, prompt):
+            self.prompts.append((thread, prompt))
+            return next(replies), 0
+        self.enterContext(patch.object(self.chats, "_run", side_effect=run))
+
+    def wait(self, agent="ada"):
+        end = time.time() + 10
+        while self.chats.view("game", agent)["working"]:
+            self.assertLess(time.time(), end)
+            time.sleep(.01)
+        return self.chats.view("game", agent)["messages"]
+
+    def test_conversation_continues_and_can_start_fresh(self):
+        reply = json.dumps({"session_id": "T1", "result": "Hello"})
+        self.answer(reply, reply, reply)
+        self.assertIsNone(self.chats.send("game", "ada", "Hi"))
+        self.assertEqual([(m["who"], m["text"]) for m in self.wait()], [("you", "Hi"), ("agent", "Hello")])
+        self.chats.send("game", "ada", "And now?")
+        self.wait()
+        self.assertEqual(self.prompts[1], ("T1", "And now?"))
+        self.assertIn("Engineer.", self.prompts[0][1])
+        self.chats.fresh("game", "ada")
+        self.assertEqual(self.wait(), [])
+        self.chats.send("game", "ada", "New topic")
+        self.wait()
+        self.assertIsNone(self.prompts[2][0])
+
+    def test_a_failed_turn_keeps_the_conversation(self):
+        self.answer(json.dumps({"session_id": "T1", "result": "Hello"}), "", json.dumps({"session_id": "T1", "result": "Back"}))
+        for text in ("one", "two", "three"):
+            self.chats.send("game", "ada", text)
+            messages = self.wait()
+        self.assertEqual(messages[3]["who"], "note")
+        self.assertIn("signed in", messages[3]["text"])
+        self.assertEqual(self.prompts[2][0], "T1")
+
+    def test_bad_messages_and_unknown_apps_start_nothing(self):
+        self.answer()
+        for agent, text in (("ada", " "), ("ada", "x" * 8001), ("dill", "hi")):
+            self.assertTrue(self.chats.send("game", agent, text))
+        self.assertEqual(self.prompts, [])
+
+    def test_stop_ends_the_real_process_and_blocks_a_second_message(self):
+        code = "import subprocess,sys,time; subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)']); time.sleep(60)"
+        with patch.object(chat, "command_for", return_value=([sys.executable, "-c", code], "")):
+            self.chats.send("game", "ada", "Hi")
+            self.assertIn("still replying", self.chats.send("game", "ada", "Hi again"))
+            end = time.time() + 10
+            while not self.chats._running[("game", "ada")]["process"] and time.time() < end:
+                time.sleep(.01)
+            process = self.chats._running[("game", "ada")]["process"]
+            self.chats.stop("game", "ada")
+            process.wait(10)
+        end = time.time() + 10
+        while len(messages := self.chats.view("game", "ada")["messages"]) < 2 or messages[-1]["text"] != "Stopped.":
+            self.assertLess(time.time(), end)
+            time.sleep(.02)
+
+    def test_a_reply_lost_in_a_crash_is_explained(self):
+        self.chats._add("game", "ada", "you", "Hi")
+        with Path(self.chats._file("game", "ada")).open("a") as file:
+            file.write('{"who": "ag')
+        self.assertIn("No reply arrived", self.chats.view("game", "ada")["messages"][-1]["text"])
+
+
+if __name__ == "__main__":
+    unittest.main()

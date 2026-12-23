@@ -4,8 +4,11 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from .chat import Chats
 
 DEMO_REPOSITORY = "example/orchard"
 AGENTS = {"ada": ("Ada Birch", "#16852B", "acorn"), "basil": ("Basil Elm", "#BD7851", "ash"),
@@ -36,7 +39,7 @@ def build(home):
     git(workspaces["basil"], "commit", "--allow-empty", "-m", "Made search faster")
     registry = {
         "organization": "example", "owner": {"name": "You", "github_username": "you"},
-        "agents": {k: {"name": n, "provider": "Demo", "github_handle": f"demo-{k}[bot]", "color": c, "symbol": s}
+        "agents": {k: {"name": n, "provider": "Demo", "chat": "claude", "github_handle": f"demo-{k}[bot]", "color": c, "symbol": s}
                    for k, (n, c, s) in AGENTS.items()},
         "projects": {"orchard": {"repository": DEMO_REPOSITORY, "default_branch": "main", "primary_workspace": str(main),
                                  "workspaces": workspaces, "owner_posts": {"enabled": True}}},
@@ -86,7 +89,20 @@ def demo_hub(home):
 
     hub = DemoHub(home)
     hub.owner = DemoOwner()
+    hub.chats = DemoChats(home, hub.registry)
     return hub
+
+
+class DemoChats(Chats):
+    """Answers without starting any agent."""
+
+    def view(self, project, agent):
+        return {**super().view(project, agent), "problem": None}
+
+    def _run(self, turn, key, app, workspace, thread, prompt):
+        time.sleep(1.5)
+        return json.dumps({"session_id": "demo", "result": "This is the demo, so nobody read that. With a real setup, "
+                           "I'd answer here using your own plan."}), 0
 
 
 class DemoOwner:

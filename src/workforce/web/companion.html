@@ -10,6 +10,7 @@
 <button id="pill" type="button" hidden></button>
 <div id="panel">
   <header id="handle">
+    <button id="back" class="icon" type="button" hidden></button>
     <div>
       <h1 id="headline" role="status">Workforce</h1>
       <p id="branch"></p>
@@ -24,6 +25,18 @@
     <a id="signin-open" href="https://github.com/login/device" target="_blank" rel="noreferrer" hidden>Open GitHub</a>
     <button id="signout" class="link" type="button">Sign out</button>
   </div>
+  <section id="chat" hidden>
+    <details id="about"><summary id="about-title"></summary><div id="about-more"></div></details>
+    <div id="log" role="log" aria-label="Conversation" tabindex="0"></div>
+    <form id="compose">
+      <textarea id="text" rows="2" maxlength="8000" aria-label="Message"></textarea>
+      <div class="choices">
+        <button id="send" class="main" type="submit">Send</button>
+        <button id="stop" type="button" hidden>Stop</button>
+        <button id="fresh" class="link" type="button">Start fresh</button>
+      </div>
+    </form>
+  </section>
   <main>
     <ul id="needs" aria-label="Needs you"></ul>
     <ul id="agents" aria-label="Agents"></ul>

@@ -3,6 +3,7 @@ import http.client
 import json
 import tempfile
 import threading
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -160,6 +161,33 @@ class PageTests(unittest.TestCase):
         self.assertEqual(self.post("/api/companion/dismiss", {"id": "pr:14"})[0], 400)
         self.assertEqual(self.post("/api/companion/dismiss", {"id": item["id"]})[0], 200)
         self.assertNotIn(item["id"], [i["id"] for i in self.view()["needs_you"]])
+
+    def test_chat_over_http(self):
+        def run(turn, key, app, workspace, thread, prompt):
+            return json.dumps({"session_id": "T", "result": "Hello"}), 0
+        chat = "/api/companion/chat"
+        with patch.object(self.hub.chats, "_run", side_effect=run) as started:
+            self.assertEqual(self.request("POST", chat + "/send", {"agent": "ada", "text": "Hi"})[0].status, 403)
+            self.assertEqual(self.post(chat + "/send", {"agent": "../x", "text": "Hi"})[0], 404)
+            self.assertEqual(self.post(chat + "/close", {"agent": "ada"})[0], 404)
+            started.assert_not_called()
+            self.assertEqual(self.post(chat + "/send", {"agent": "ada", "text": "Hi"})[0], 200)
+            for _ in range(200):
+                found = json.loads(self.request("GET", chat + "?agent=ada")[1])
+                if not found["working"]:
+                    break
+                time.sleep(.01)
+        self.assertEqual([m["text"] for m in found["messages"]], ["Hi", "Hello"])
+
+        def unread():
+            return next(a["new_reply"] for a in self.view()["agents"] if a["id"] == "ada")
+        self.assertTrue(unread())
+        self.post(chat + "/seen", {"agent": "ada"})
+        self.assertFalse(unread())
+        marker = self.home / "logs" / "PAUSED"
+        marker.touch()
+        self.addCleanup(marker.unlink)
+        self.assertEqual(self.post(chat + "/send", {"agent": "ada", "text": "Hi"})[0], 409)
 
     def test_broken_registry_gives_a_clear_answer(self):
         path = self.home / "workforce.json"

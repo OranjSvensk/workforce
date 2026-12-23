@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .auth import ROOT
+from .chat import Chats
 from .companion_data import AuditLog, ready_prs, summary
 from .owner_session import OwnerSession, waiting_drafts
 
@@ -22,7 +23,8 @@ PAGES = {"/": ("companion.html", "text/html"), "/web/companion.css": ("companion
 GOOD = {"success", "skipped", "neutral"}
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 ALLOWED_WHEN_PAUSED = {"/api/shutdown", "/api/companion/resume", "/api/companion/pause", "/api/companion/check",
-                       "/api/companion/dismiss", "/api/companion/owner/sign-out", "/api/companion/owner/decline"}
+                       "/api/companion/dismiss", "/api/companion/owner/sign-out", "/api/companion/owner/decline",
+                       "/api/companion/chat/stop", "/api/companion/chat/seen"}
 
 
 def command(*args):
@@ -70,6 +72,7 @@ class Hub:
         self.home = Path(home)
         self.audit_log = AuditLog(self.home / "logs" / "audit.jsonl")
         self.owner = OwnerSession(command)
+        self.chats = Chats(self.home, self.registry)
         self._file_lock, self._pause_lock = threading.Lock(), threading.Lock()
 
     def registry(self):
@@ -129,6 +132,8 @@ class Hub:
                         drafts=waiting_drafts(self.home, project))
         for agent in found["agents"]:
             agent["symbol"] = agents[agent["id"]].get("symbol")
+            newest = self.chats.newest(project, agent["id"])
+            agent["new_reply"] = bool(newest and newest > saved.get("seen", {}).get(f"{project}--{agent['id']}", ""))
         enabled = (registry.get("policy", {}).get("allow_owner_posts") is True
                    and (target.get("owner_posts") or {}).get("enabled") is True)
         return {**found, "owner": {"enabled": enabled, **self.owner.status(project)}}
@@ -193,6 +198,12 @@ class Hub:
         self.save(lambda data: data.update(dismissed=[*[i for i in data.get("dismissed", []) if i != item], item][-200:]))
 
 
+    def seen(self, project, agent):
+        newest = self.chats.newest(project, agent)
+        if newest:
+            self.save(lambda data: data.setdefault("seen", {}).update({f"{project}--{agent}": newest}))
+
+
 class Handler(BaseHTTPRequestHandler):
     hub: Hub = None
     port = 8765
@@ -231,6 +242,10 @@ class Handler(BaseHTTPRequestHandler):
         names = self.hub.projects()
         return wanted if wanted in names else names[0] if names and not wanted else None
 
+    def agent(self, project, wanted):
+        registry = self.hub.registry()
+        return wanted if wanted in registry["projects"][project]["workspaces"] and wanted in registry["agents"] else None
+
     def do_GET(self):
         if not self.allowed():
             return self.error("Forbidden.", 403)
@@ -240,10 +255,14 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in PAGES:
             name, kind = PAGES[url.path]
             return self.answer((WEB / name).read_bytes(), kind)
-        if url.path != "/api/companion":
+        if url.path not in ("/api/companion", "/api/companion/chat"):
             return self.error("Not found.", 404)
         try:
-            project = self.project(parse_qs(url.query).get("project", [None])[0])
+            query = parse_qs(url.query)
+            project = self.project(query.get("project", [None])[0])
+            if project and url.path.endswith("chat"):
+                agent = self.agent(project, query.get("agent", [None])[0])
+                return self.answer(self.hub.chats.view(project, agent)) if agent else self.error("Unknown agent.", 404)
             return self.answer(self.hub.view(project)) if project else self.error("Add a project to workforce.json first.", 404)
         except (OSError, ValueError, KeyError):
             return self.error("workforce.json can't be read. Check it for mistakes.", 500)
@@ -253,7 +272,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.error("Forbidden.", 403)
         try:
             length = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(length) or b"{}") if length <= 10_000 else None
+            body = json.loads(self.rfile.read(length) or b"{}") if length <= 40_000 else None
             if not isinstance(body, dict):
                 raise ValueError
         except ValueError:
@@ -264,6 +283,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/shutdown":
             self.answer({"ok": True})
             hub.owner.sign_out()
+            hub.chats.close()
             return threading.Thread(target=self.server.shutdown, daemon=True).start()
         if path in ("/api/companion/pause", "/api/companion/resume"):
             problem = hub.set_paused(path.endswith("pause"))
@@ -273,6 +293,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.error("Unknown project.", 404)
         if path == "/api/companion/check":
             return self.answer(hub.check_github(project))
+        if path.startswith("/api/companion/chat/"):
+            agent, action = self.agent(project, body.get("agent")), path.rsplit("/", 1)[1]
+            if not agent or action not in ("send", "stop", "fresh", "seen"):
+                return self.error("Unknown agent.", 404)
+            problem = (hub.chats.send(project, agent, body.get("text")) if action == "send" else
+                       hub.seen(project, agent) if action == "seen" else getattr(hub.chats, action)(project, agent))
+            return self.error(problem) if problem else self.answer({"ok": True})
         if path == "/api/companion/dismiss":
             if not re.fullmatch(r"log:[0-9T:.+-]{10,40}", str(body.get("id"))):
                 return self.error("That item can't be dismissed.", 400)
@@ -310,5 +337,6 @@ def serve(port, hub=None):
         server.serve_forever()
     except KeyboardInterrupt:
         server.RequestHandlerClass.hub.owner.sign_out()
+        server.RequestHandlerClass.hub.chats.close()
     finally:
         server.server_close()

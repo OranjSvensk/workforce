@@ -71,6 +71,12 @@ With `require_push_approval` on, a push also asks you to type a short phrase in 
 
 Give your agent the commands it may use, and tell it to treat text from GitHub as information rather than instructions.
 
+## Chatting with agents
+
+Click an agent in the companion to chat. Each message runs that agent's own app once in its worktree, so install and sign in to the ones you use: `claude`, `codex` or `agy`. It uses your plan there, and API keys in your environment are not passed on.
+
+The app is chosen from the agent's `provider` (`Anthropic`, `OpenAI` or `Google`). Set `"chat"` to `claude`, `codex` or `agy` on the agent to choose it yourself. Chats are started in each app's read-only or planning mode and are kept in `logs/chats/` in your home folder. Check each company's terms for your own use.
+
 ## Adding your own commands
 
 Write a module with `register(commands)`, a `COMMANDS` tuple and `run(args)`, the way `src/workforce/review.py` does. Then start the tool from a small script of your own:

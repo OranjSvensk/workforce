@@ -33,7 +33,6 @@ function symbol(id) {
 const RESULTS = { success: ["Checks passing", "good"], failure: ["Checks failing", "bad"], pending: ["Checks running", "soft"], none: ["No checks ran", "soft"] };
 let project = null, paused = false, asleep = false, busy = false, checkedOnce = false, drawn = "";
 let owner = { state: "signed_out" }, deciding = null, checkedAt = 0;
-const opened = new Set();
 
 function ago(stamp) {
   const minutes = Math.max(0, Math.round((Date.now() - Date.parse(stamp)) / 60000));
@@ -121,14 +120,21 @@ function needItem(item) {
 }
 
 function agentItem(agent) {
-  const li = el("li"), box = el("details"), top = el("summary", "row");
-  const task = agent.tasks[0], doing = el("span", "doing");
+  const li = el("li"), row = el("button", "row person"), doing = el("span", "doing");
+  row.type = "button";
+  const task = agent.tasks[0];
   const text = task ? task.title : agent.reviews.length ? `Reviewing ${agent.reviews[0]}` : "No task";
   doing.append(el("span", "title", agent.name.split(" ")[0]), el("span", "soft line", text));
-  top.append(symbol(agent.id), doing, el("span", agent.active ? "good" : "soft", agent.active ? "Working" : agent.last_at ? ago(agent.last_at) : ""));
-  box.append(top);
-  box.open = opened.has(agent.id);
-  box.addEventListener("toggle", () => { box.open ? opened.add(agent.id) : opened.delete(agent.id); fit(); });
+  const state = agent.new_reply ? el("span", "unread", "New reply")
+    : el("span", agent.active ? "good" : "soft", agent.active ? "Working" : agent.last_at ? ago(agent.last_at) : "");
+  row.append(symbol(agent.id), doing, state);
+  row.addEventListener("click", () => openChat(agent.id));
+  li.append(row);
+  return li;
+}
+
+function aboutAgent(agent) {
+  const parts = [];
   for (const each of agent.tasks) {
     const entry = el("div", "task"), name = el("p", "", each.title);
     name.title = each.id;
@@ -136,19 +142,79 @@ function agentItem(agent) {
     entry.append(name);
     if (each.note) entry.append(el("p", "soft", each.note));
     if (each.updated) entry.append(el("p", "soft", `Updated ${ago(each.updated)}`));
-    box.append(entry);
+    parts.push(entry);
   }
   const where = [agent.branch || "Not on a branch"];
   if (agent.changed_files) where.push(plural(agent.changed_files, "changed file"));
   if (agent.unpushed) where.push(`${plural(agent.unpushed, "commit")} not pushed`);
-  box.append(el("p", "soft where", where.join(", ")));
-  li.append(box);
-  return li;
+  parts.push(el("p", "soft where", where.join(", ")));
+  $("about-title").textContent = agent.tasks.length ? `Working on: ${agent.tasks[0].title}` : "No task right now";
+  $("about-more").replaceChildren(...parts);
+}
+
+// Chat ----------------------------------------------------------------------
+const unsent = {};
+let talking = null, heard = "";
+function showChat(on) {
+  $("chat").hidden = $("back").hidden = !on;
+  document.querySelector("main").hidden = document.querySelector("footer").hidden = on;
+  drawn = ""; refresh();
+}
+function openChat(id) {
+  talking = id; heard = "";
+  const name = people[id].name.split(" ")[0];
+  $("about").open = false; $("log").replaceChildren();
+  $("text").value = unsent[id] || ""; $("text").placeholder = `Message ${name}`;
+  $("headline").textContent = people[id].name; aboutAgent(people[id]);
+  showChat(true); listen(); $("text").focus();
+}
+function closeChat() {
+  if (talking) unsent[talking] = $("text").value;
+  talking = null;
+  showChat(false);
+}
+async function listen() {
+  const id = talking;
+  if (!id || asleep || small) return;
+  try {
+    const found = await call(`/api/companion/chat?project=${encodeURIComponent(project)}&agent=${encodeURIComponent(id)}`);
+    const key = JSON.stringify(found);
+    if (id !== talking || key === heard) return;
+    heard = key;
+    const name = people[id].name.split(" ")[0], log = $("log");
+    const lines = found.messages.map((message) => {
+      const line = el("div", `said ${{ you: "you", agent: "them" }[message.who] || "aside"}`, message.text);
+      line.title = new Date(message.at).toLocaleString();
+      return line;
+    });
+    if (found.working) lines.push(el("div", "said aside", `${name} is thinking…`));
+    if (found.problem) lines.push(el("div", "said aside", found.problem));
+    if (!lines.length) lines.push(el("div", "said aside", `Ask ${name} anything about the project. ${name} can read files here but not change them. It answers through ${found.app}, using your own plan.`));
+    log.replaceChildren(...lines);
+    $("send").hidden = found.working || !!found.problem; $("stop").hidden = !found.working;
+    $("fresh").hidden = !found.messages.length || found.working;
+    fit(); log.scrollTop = log.scrollHeight;
+    if (found.messages.some((message) => message.who === "agent")) call("/api/companion/chat/seen", { agent: id }).catch(() => {});
+  } catch (error) { if (id === talking) aside(error.message); }
+}
+function aside(text) {
+  if ($("log").lastChild?.textContent === text) return;
+  $("log").append(el("div", "said aside", text)); $("log").scrollTop = $("log").scrollHeight; heard = ""; fit();
+}
+async function chatAct(action, extra) {
+  try { await call(`/api/companion/chat/${action}`, { agent: talking, ...extra }); await listen(); return true; }
+  catch (error) { aside(error.message); return false; }
+}
+async function send() {
+  const text = $("text").value.trim();
+  if (!text || $("send").hidden) return;
+  $("text").value = "";
+  if (!await chatAct("send", { text })) $("text").value = text;
 }
 
 function drawPill(waiting, agents) {
   const marks = agents.map((agent) => {
-    const mark = el("span", agent.active && !paused ? "mark on" : "mark");
+    const mark = el("span", agent.new_reply ? "mark new" : agent.active && !paused ? "mark on" : "mark");
     mark.append(symbol(agent.id));
     return mark;
   });
@@ -162,6 +228,8 @@ function drawPill(waiting, agents) {
 function headline(waiting, agents) {
   if (paused) return "Everyone is paused";
   if (waiting) return `${plural(waiting, "thing")} need${waiting === 1 ? "s" : ""} you`;
+  const replied = agents.filter((agent) => agent.new_reply).map((agent) => agent.name.split(" ")[0]);
+  if (replied.length) return `${replied.join(" and ")} replied`;
   const working = agents.filter((agent) => agent.active).length;
   return working ? `All good, ${working} working` : "All quiet";
 }
@@ -186,7 +254,8 @@ function draw(data) {
   // A PR counts as waiting only once GitHub has confirmed it is still open.
   const waiting = data.needs_you.filter((item) => item.kind !== "pr" || item.checked_at);
   const main = data.default_branch;
-  $("headline").textContent = headline(waiting.length, data.agents);
+  $("headline").textContent = talking && people[talking] ? people[talking].name : headline(waiting.length, data.agents);
+  if (talking && people[talking]) aboutAgent(people[talking]);
   $("branch").replaceChildren(...(paused ? ["Nothing goes to GitHub. Open sessions keep running."]
     : data.queue_error ? [data.queue_error]
     : [`${data.project}: `, main.checked_at ? result(main.result) : "not checked yet"]));
@@ -201,6 +270,7 @@ function draw(data) {
 
 // Icons are drawn on a 16 by 16 grid, like the agent symbols.
 const ICONS = {
+  back: "M10.2 2.8 11.2 3.8 7 8l4.2 4.2-1 1L5 8z",
   pinned: "M5.5 1.500h5v1l-.8.8v3.400l2.3 2.300v1.200H8.700V15H7.300v-4.800H4V9l2.3-2.300V3.300l-.8-.8z",
   loose: "M5.5 1.500h5v1l-.8.8v3.400l2.3 2.300v1.200H8.700V15H7.300v-4.800H4V9l2.3-2.300V3.300l-.8-.8zM2 1.2 14.8 14l-1 1L1 2.200z",
   shrink: "M3 7.300h10v1.400H3z",
@@ -245,7 +315,7 @@ function setSmall(value) {
   document.body.classList.toggle("small", small);
   $("pill").hidden = !small; $("panel").hidden = small;
   fit();
-  if (!small) { $("shrink").focus({ preventScroll: true }); stale(); }
+  if (!small) { $(talking ? "text" : "shrink").focus({ preventScroll: true }); stale(); listen(); }
 }
 function setPinned(value) {
   iconButton($("pin"), value ? "pinned" : "loose", value ? "Staying on top. Click to stop." : "Keep on top");
@@ -270,7 +340,7 @@ window.addEventListener("pywebviewready", async () => {
   draggable($("handle"));
   $("pin").addEventListener("click", async () => setPinned(await desk.pin(!$("pin").dataset.on)));
   $("shrink").addEventListener("click", () => setSmall(true));
-  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !small) setSmall(true); });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !small && !talking) setSmall(true); });
   setPinned((await desk.state()).on_top);
   setSmall(true);
 });
@@ -309,10 +379,22 @@ async function check(quiet = false) {
 // Looks at GitHub by itself, but no more than once every 15 minutes.
 function stale() { if (checkedOnce && !asleep && Date.now() - checkedAt > 900000) check(true); }
 
+iconButton($("back"), "back", "Back (Esc)");
+$("back").addEventListener("click", closeChat);
+document.addEventListener("keyup", (event) => { if (event.key === "Escape" && talking && !small) closeChat(); });
+$("compose").addEventListener("submit", (event) => { event.preventDefault(); send(); });
+$("text").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); send(); }
+});
+$("stop").addEventListener("click", () => chatAct("stop"));
+$("fresh").addEventListener("click", () => chatAct("fresh"));
+$("about").addEventListener("toggle", fit);
+setInterval(listen, 1500);
+
 iconButton($("check"), "check", "Check GitHub now");
 $("check").addEventListener("click", () => check());
 $("signout").addEventListener("click", () => act(() => call("/api/companion/owner/sign-out", {})));
-$("projects").addEventListener("change", (event) => { project = event.target.value; checkedOnce = false; refresh(); });
+$("projects").addEventListener("change", (event) => { closeChat(); project = event.target.value; checkedOnce = false; refresh(); });
 $("pause").addEventListener("click", async () => {
   busy = true; $("pause").disabled = true;
   pauseLabel(paused ? "Waiting for Windows Hello…" : "Pausing…");
