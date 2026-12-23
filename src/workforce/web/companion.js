@@ -290,7 +290,7 @@ function setModel(value, effort) {
   const levels = offered.find((each) => each.id === pick.value)?.efforts || (effort ? [effort] : []);
   level.replaceChildren(new Option("Default reasoning", ""), ...levels.map((each) => new Option(LEVELS[each] || each, each)));
   level.value = levels.includes(effort) ? effort : "";
-  level.parentElement.hidden = !levels.length;
+  if (level.parentElement.hidden === !!levels.length) { level.parentElement.hidden = !levels.length; fit(); }
 }
 
 // Chat ----------------------------------------------------------------------
