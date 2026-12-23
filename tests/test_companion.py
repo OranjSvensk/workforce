@@ -191,8 +191,7 @@ class PageTests(unittest.TestCase):
             (root / name).mkdir(parents=True, exist_ok=True)
         os.utime(root / "ada-old", (1, 1))
         registry = {**self.hub.registry(), "backup_folder": str(root)}
-        with patch.object(self.hub, "registry", return_value=registry), patch.object(server.os, "startfile", create=True) as opened, \
-                patch.object(server.os, "name", "nt"):
+        with patch.object(self.hub, "registry", return_value=registry), patch.object(server.os, "startfile", create=True) as opened:
             shown = {a["id"]: a["backup"] for a in self.view()["agents"]}
             self.assertEqual((shown["ada"]["path"], shown["basil"]), (str(root / "ada-new"), None))
             self.assertEqual(self.post("/api/companion/agent/open-backup", {"agent": "ada", "path": "C:/"})[0], 200)

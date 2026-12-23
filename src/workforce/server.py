@@ -348,7 +348,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(hub.check_github(project))
         if path == "/api/companion/agent/open-backup":
             folder = hub.backup(self.agent(project, body.get("agent")))
-            if not folder or os.name != "nt":
+            if not folder or not hasattr(os, "startfile"):  # only Windows has it
                 return self.error("That folder can't be opened from here.")
             os.startfile(folder)
             return self.answer({"text": "Opened the folder."})
