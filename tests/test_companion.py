@@ -1,6 +1,7 @@
 """The companion's page, its buttons and the demo. Nothing here reaches GitHub."""
 import http.client
 import json
+import os
 import tempfile
 import threading
 import time
@@ -183,6 +184,20 @@ class PageTests(unittest.TestCase):
             with patch.object(self.hub, "away", return_value={"ada": {"since": since.isoformat(), "branch": branch}}):
                 found = next(a for a in self.view()["agents"] if a["id"] == "ada")
             self.assertEqual((bool(found["away"]), found["active"]), (away, not away))
+
+    def test_the_newest_backup_is_shown_and_only_that_can_be_opened(self):
+        root = self.home / "backups"
+        for name in ("ada-old", "ada-new", "adam-x"):
+            (root / name).mkdir(parents=True, exist_ok=True)
+        os.utime(root / "ada-old", (1, 1))
+        registry = {**self.hub.registry(), "backup_folder": str(root)}
+        with patch.object(self.hub, "registry", return_value=registry), patch.object(server.os, "startfile", create=True) as opened, \
+                patch.object(server.os, "name", "nt"):
+            shown = {a["id"]: a["backup"] for a in self.view()["agents"]}
+            self.assertEqual((shown["ada"]["path"], shown["basil"]), (str(root / "ada-new"), None))
+            self.assertEqual(self.post("/api/companion/agent/open-backup", {"agent": "ada", "path": "C:/"})[0], 200)
+            opened.assert_called_once_with(root / "ada-new")
+            self.assertEqual(self.post("/api/companion/agent/open-backup", {"agent": "basil"})[0], 409)
 
     def test_an_agent_out_of_usage_is_not_working(self):
         with patch.object(self.hub.usage, "of", return_value={"rows": [], "out": True, "until": None}):

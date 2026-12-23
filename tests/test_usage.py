@@ -18,7 +18,7 @@ class UsageTests(unittest.TestCase):
             {"kind": "session", "percent": 37, "resets_at": "2026-01-01T00:00:00+00:00"}, {"kind": "weekly_new", "percent": 5}]}}})
         self.assertEqual([(r["label"], r["used"]) for r in usage.claude_rows(claude)], [("5 hours", 37)])
         agy = "Gemini Models\tWeekly Limit Remaining\t58%\t2026-01-01T00:00:00Z\nClaude and GPT models\tWeekly Limit Remaining\t0%\t"
-        self.assertEqual([(r["label"], r["used"]) for r in usage.agy_rows(agy)], [("Week", 42)])
+        self.assertEqual([(r["label"], r["used"], r["other"]) for r in usage.agy_rows(agy)], [("Week", 42, False), ("Week", 100, True)])
         for reader, empty in ((usage.codex_rows, {}), (usage.claude_rows, "[1]\n"), (usage.agy_rows, "Error")):
             self.assertEqual(reader(empty), [])
 
@@ -34,6 +34,19 @@ class UsageTests(unittest.TestCase):
                 time.sleep(.01)
             self.assertEqual((found.of(ME)["out"], found.of(ME)["until"]), (out, later if out else None))
         self.assertEqual(calls, ["codex", "codex"])  # asked once each, not on every look
+
+    def test_limits_follow_the_chosen_model(self):
+        found = usage.Usage(lambda app: [{**usage.row("Week", 42, None), "other": False}, {**usage.row("Week", 100, None), "other": True}])
+        me = {"provider": "Google"}
+        end = time.time() + 5
+        while not found.of(me) and time.time() < end:
+            time.sleep(.01)
+        self.assertEqual((found.of(me)["out"], found.of(me, "gemini-4")["out"], found.of(me, "claude-x")["out"]), (False, False, True))
+
+    def test_model_lists_are_read(self):
+        self.assertEqual(usage.agy_models("Fetching available models...\nm-1\tModel One\n--bad\tNo"), [{"id": "m-1", "name": "Model One"}])
+        found = usage.codex_models({"data": [{"model": "a", "displayName": "A"}, {"model": "b", "hidden": True}, {"model": "-x"}]})
+        self.assertEqual(found, [{"id": "a", "name": "A"}])
 
     def test_a_broken_app_is_only_unknown(self):
         def broken(app):

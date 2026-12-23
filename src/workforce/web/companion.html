@@ -28,13 +28,18 @@
   <section id="chat" hidden>
     <details id="about"><summary id="about-title"></summary><div id="about-more"></div></details>
     <div id="manage"></div>
+    <div id="tools">
+      <label><span class="sr">Model</span><select id="model"><option value="">Default model</option></select></label>
+      <button id="history-open" class="link" type="button">Past chats</button>
+      <button id="fresh" class="link" type="button">New chat</button>
+    </div>
+    <div id="history" hidden></div>
     <div id="log" role="log" aria-label="Conversation" tabindex="0"></div>
     <form id="compose">
       <textarea id="text" rows="2" maxlength="8000" aria-label="Message"></textarea>
       <div class="choices">
         <button id="send" class="main" type="submit">Send</button>
         <button id="stop" type="button" hidden>Stop</button>
-        <button id="fresh" class="link" type="button">Start fresh</button>
       </div>
     </form>
   </section>

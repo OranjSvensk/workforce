@@ -4,6 +4,7 @@
     "name": "Your Name",
     "github_username": "your-username"
   },
+  "backup_folder": "",
   "agents": {
     "ada": {
       "name": "Ada Birch",

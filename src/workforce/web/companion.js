@@ -191,6 +191,11 @@ function manage(agent) {
       row.append(button(`Give tasks to ${other.name.split(" ")[0]}`, "link", () => tend("give", { to: other.id })));
     }
   }
+  if (agent.backup) {
+    const place = el("p", "soft backup", `Backed up ${ago(agent.backup.at)}: ${agent.backup.path}`);
+    row.append(button("Open backup", "link", () => tend("open-backup")));
+    line.push(place);
+  }
   $("manage").replaceChildren(...line, row); fit();
 }
 async function tend(action, extra) {
@@ -214,6 +219,57 @@ async function askFree(name) {
   $("manage").replaceChildren(el("p", "soft said-back", ok ? `${text}\nMake sure ${name}'s app is closed.` : text), row); fit();
 }
 
+// Past chats and models -----------------------------------------------------
+let past = false, showArchived = false;
+async function showPast(on) {
+  past = on;
+  $("history").hidden = !on; $("log").hidden = $("compose").hidden = on;
+  $("history-open").textContent = on ? "Back to chat" : "Past chats";
+  if (on) await drawPast(); else { heard = ""; await listen(); }
+  fit();
+}
+async function drawPast(problem) {
+  const id = talking, found = await call(`/api/companion/chat/saved?project=${encodeURIComponent(project)}&agent=${encodeURIComponent(id)}`);
+  if (id !== talking || !past) return;
+  const archived = found.filter((each) => each.archived).length, rows = [];
+  if (problem) rows.push(el("p", "bad", problem));
+  for (const each of found.filter((one) => one.archived === showArchived)) rows.push(pastRow(each));
+  if (!rows.length) rows.push(el("p", "soft", showArchived ? "Nothing archived." : "No past chats yet."));
+  if (archived || showArchived) rows.push(button(showArchived ? "Show current chats" : `Show ${archived} archived`, "link", () => { showArchived = !showArchived; drawPast(); }));
+  $("history").replaceChildren(...rows); fit();
+}
+function pastRow(each) {
+  const box = el("div", "past"), acts = el("div", "choices");
+  const open = button(each.title, "past-title", () => change("open", each), `Open: ${each.title}`);
+  acts.append(el("span", "soft", `${each.open ? "Open now, " : ""}${each.at ? ago(each.at) : ""}`),
+              button(each.archived ? "Restore" : "Archive", "link", () => change(each.archived ? "restore" : "archive", each)),
+              button("Delete", "link", () => {
+                acts.replaceChildren(el("span", "", "Delete for good?"), button("Delete", "", () => change("delete", each)), button("Keep", "", () => drawPast()));
+                fit();
+              }));
+  box.append(open, acts);
+  return box;
+}
+async function change(action, each) {
+  let problem;
+  try { await call(`/api/companion/chat/${action}`, { agent: talking, id: each.id }); } catch (error) { problem = error.message; }
+  heard = "";
+  if (action === "open" && !problem) { await showPast(false); $("text").focus(); } else await drawPast(problem);
+}
+async function loadModels(id) {
+  const pick = $("model"), kept = pick.value;
+  let found = [];
+  try { found = await call(`/api/companion/chat/models?project=${encodeURIComponent(project)}&agent=${encodeURIComponent(id)}`); } catch { /* the default still works */ }
+  if (id !== talking) return;
+  pick.replaceChildren(new Option("Default model", ""), ...found.map((each) => new Option(each.name, each.id)));
+  setModel(kept);
+}
+function setModel(value) {
+  const pick = $("model");
+  if (value && ![...pick.options].some((each) => each.value === value)) pick.append(new Option(value, value));
+  pick.value = value || "";
+}
+
 // Chat ----------------------------------------------------------------------
 const unsent = {};
 let talking = null, heard = "";
@@ -228,7 +284,7 @@ function openChat(id) {
   $("about").open = false; $("log").replaceChildren();
   $("text").value = unsent[id] || ""; $("text").placeholder = `Message ${name}`;
   $("headline").textContent = people[id].name; aboutAgent(people[id]);
-  showChat(true); listen(); $("text").focus();
+  setModel(""); showChat(true); showPast(false); loadModels(id); $("text").focus();
 }
 function closeChat() {
   if (talking) unsent[talking] = $("text").value;
@@ -237,12 +293,13 @@ function closeChat() {
 }
 async function listen() {
   const id = talking;
-  if (!id || asleep || small) return;
+  if (!id || asleep || small || past) return;
   try {
     const found = await call(`/api/companion/chat?project=${encodeURIComponent(project)}&agent=${encodeURIComponent(id)}`);
     const key = JSON.stringify(found);
-    if (id !== talking || key === heard) return;
+    if (id !== talking || past || key === heard) return;
     heard = key;
+    if (document.activeElement !== $("model")) setModel(found.model);
     const name = people[id].name.split(" ")[0], log = $("log");
     const lines = found.messages.map((message) => {
       const line = el("div", `said ${{ you: "you", agent: "them" }[message.who] || "aside"}`, message.text);
@@ -449,7 +506,9 @@ $("text").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); send(); }
 });
 $("stop").addEventListener("click", () => chatAct("stop"));
-$("fresh").addEventListener("click", () => chatAct("fresh"));
+$("fresh").addEventListener("click", async () => { await chatAct("fresh"); await showPast(false); $("text").focus(); });
+$("history-open").addEventListener("click", () => showPast(!past));
+$("model").addEventListener("change", () => chatAct("model", { model: $("model").value || null }));
 $("about").addEventListener("toggle", fit);
 setInterval(listen, 1500);
 

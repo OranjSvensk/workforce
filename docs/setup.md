@@ -79,11 +79,13 @@ Mark an agent away from its page in the companion, for example when its plan has
 
 Freeing a branch saves a copy of every changed and new file inside Git, then moves the agent's folder to the latest default branch it has fetched. Files Git ignores are left alone. It never merges, pushes or deletes anything. Choosing "back" returns the folder to its branch with the unfinished work in place. The same steps are `workforce away`, `free-branch` and `back`.
 
+To see backups in the companion, set `backup_folder` in `workforce.json` and name each backup's folder after the agent, such as `ada-2026-01-31`. Workforce shows the newest one but doesn't make backups itself.
+
 ## Chatting with agents
 
 Click an agent in the companion to chat. Each message runs that agent's own app once in its worktree, so install and sign in to the ones you use: `claude`, `codex` or `agy`. It uses your plan there, and API keys in your environment are not passed on.
 
-The app is chosen from the agent's `provider` (`Anthropic`, `OpenAI` or `Google`). Set `"chat"` to `claude`, `codex` or `agy` on the agent to choose it yourself. Chats are started in each app's read-only or planning mode and are kept in `logs/chats/` in your home folder. Check each company's terms for your own use.
+The app is chosen from the agent's `provider` (`Anthropic`, `OpenAI` or `Google`). Set `"chat"` to `claude`, `codex` or `agy` on the agent to choose it yourself. Pick a model at the top of a chat. It applies from the next message, and the list comes from the agent's app. Chats are started in each app's read-only or planning mode and are kept in `logs/chats/` in your home folder. You can reopen, archive or delete past chats. Deleting removes Workforce's copy. The agent's app may keep its own. Check each company's terms for your own use.
 
 ## Adding your own commands
 

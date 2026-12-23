@@ -20,7 +20,8 @@ class CommandTests(unittest.TestCase):
         with patch.object(chat.shutil, "which", side_effect=lambda name: name):
             for app, needed in (("claude", ["--restricted", "Read,Grep,Glob", "--strict-mcp-config", "--resume"]),
                                 ("codex", ["read-only", "--ignore-user-config", "resume"]), ("agy", ["plan", "--sandbox", "--conversation"])):
-                command, stdin = chat.command_for(app, "w", "T1", "--hello & del")
+                command, stdin = chat.command_for(app, "w", "T1", "--hello & del", "m-1")
+                self.assertEqual(command[command.index("--model") + 1], "m-1")
                 self.assertTrue(set(needed) <= set(command), command)
                 self.assertIn("T1", command)
                 self.assertFalse([part for part in command if "danger" in part or "skip-perm" in part])
@@ -123,10 +124,52 @@ class ChatTests(unittest.TestCase):
             time.sleep(.02)
 
     def test_a_reply_lost_in_a_crash_is_explained(self):
-        self.chats._add("game", "ada", "you", "Hi")
-        with Path(self.chats._file("game", "ada")).open("a") as file:
+        one = "20260102-000000-abcd"
+        self.chats._add("game", "ada", one, "you", "Hi")
+        self.chats._choose("game", "ada", current=one)
+        with self.chats._file("game", "ada", one).open("a") as file:
             file.write('{"who": "ag')
         self.assertIn("No reply arrived", self.chats.view("game", "ada")["messages"][-1]["text"])
+
+    def test_conversations_can_be_reopened_archived_and_deleted(self):
+        self.answer(*[json.dumps({"session_id": name, "result": "ok"}) for name in ("T1", "T2", "T1")])
+        for text in ("First topic", "Second topic"):
+            self.chats.fresh("game", "ada")
+            self.chats.send("game", "ada", text)
+            self.wait()
+        second, first = self.chats.saved("game", "ada")
+        self.assertEqual((first["title"], second["open"], first["count"]), ("First topic", True, 2))
+        self.assertIsNone(self.chats.change("game", "ada", "open", first["id"]))
+        self.chats.send("game", "ada", "More")
+        self.wait()
+        self.assertEqual(self.prompts[2], ("T1", "More"))  # carries on with the app's own conversation
+        self.chats.change("game", "ada", "archive", first["id"])
+        self.assertEqual(self.chats.view("game", "ada")["messages"], [])
+        self.assertEqual([c["archived"] for c in self.chats.saved("game", "ada")], [True, False])
+        self.chats.change("game", "ada", "restore", first["id"])
+        self.chats.change("game", "ada", "delete", first["id"])
+        self.assertEqual([c["title"] for c in self.chats.saved("game", "ada")], ["Second topic"])
+        for bad in ("../../workforce", "", None, first["id"]):
+            self.assertTrue(self.chats.change("game", "ada", "delete", bad))
+
+    def test_model_choice_is_kept_and_checked(self):
+        offered = [{"id": "opus", "name": "Opus"}]
+        self.assertTrue(self.chats.pick("game", "ada", "--danger", offered))
+        self.assertIsNone(self.chats.pick("game", "ada", "opus", offered))
+        self.assertEqual(self.chats.view("game", "ada")["model"], "opus")
+        self.chats.fresh("game", "ada")
+        self.assertEqual(self.chats.model("game", "ada"), "opus")
+        self.chats.pick("game", "ada", None, offered)
+        self.assertIsNone(self.chats.model("game", "ada"))
+
+    def test_chats_from_before_are_kept(self):
+        old = self.chats.folder / "game--ada.jsonl"
+        old.parent.mkdir(parents=True)
+        lines = [{"who": "you", "text": "Old", "at": "1"}, {"who": "fresh", "text": "", "at": "2"},
+                 {"who": "you", "text": "Newer", "at": "3"}, {"who": "agent", "text": "Hi", "at": "4", "thread": "T9"}]
+        old.write_text("\n".join(map(json.dumps, lines)) + "\n")
+        self.assertEqual([c["title"] for c in self.chats.saved("game", "ada")], ["Newer", "Old"])
+        self.assertEqual(self.chats._current("game", "ada")[2], "T9")
 
 
 if __name__ == "__main__":

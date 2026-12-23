@@ -151,7 +151,9 @@ class Hub:
                         drafts=waiting_drafts(self.home, project))
         for agent in found["agents"]:
             agent["symbol"] = agents[agent["id"]].get("symbol")
-            agent["usage"] = self.usage.of(agents[agent["id"]])
+            backup = self.backup(agent["id"], registry)
+            agent["backup"] = {"path": str(backup), "at": datetime.fromtimestamp(backup.stat().st_mtime, timezone.utc).isoformat()} if backup else None
+            agent["usage"] = self.usage.of(agents[agent["id"]], self.chats.model(project, agent["id"]))
             if agent["usage"] and agent["usage"]["out"]:
                 agent["active"] = False
             newest = self.chats.newest(project, agent["id"])
@@ -236,6 +238,15 @@ class Hub:
                 return False, f"{task}: {self.last_line(output)}"
         return True, f"Handed over {len(tasks)} task{'' if len(tasks) == 1 else 's'}."
 
+    def backup(self, agent, registry=None):
+        """The newest folder named after this agent in the backup folder, or None."""
+        root = (registry or self.registry()).get("backup_folder")
+        try:
+            found = [p for p in Path(root).iterdir() if p.is_dir() and p.name.startswith(f"{agent}-")] if root else []
+            return max(found, key=lambda p: p.stat().st_mtime) if found else None
+        except OSError:
+            return None  # for example, a drive that isn't connected
+
     def seen(self, project, agent):
         newest = self.chats.newest(project, agent)
         if newest:
@@ -293,14 +304,18 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in PAGES:
             name, kind = PAGES[url.path]
             return self.answer((WEB / name).read_bytes(), kind)
-        if url.path not in ("/api/companion", "/api/companion/chat"):
+        if url.path not in ("/api/companion", "/api/companion/chat", "/api/companion/chat/saved", "/api/companion/chat/models"):
             return self.error("Not found.", 404)
         try:
             query = parse_qs(url.query)
             project = self.project(query.get("project", [None])[0])
-            if project and url.path.endswith("chat"):
-                agent = self.agent(project, query.get("agent", [None])[0])
-                return self.answer(self.hub.chats.view(project, agent)) if agent else self.error("Unknown agent.", 404)
+            if project and "/chat" in url.path:
+                agent, hub = self.agent(project, query.get("agent", [None])[0]), self.hub
+                if not agent:
+                    return self.error("Unknown agent.", 404)
+                return self.answer(hub.chats.saved(project, agent) if url.path.endswith("saved") else
+                                   hub.usage.models(hub.registry()["agents"][agent]) if url.path.endswith("models") else
+                                   hub.chats.view(project, agent))
             return self.answer(self.hub.view(project)) if project else self.error("Add a project to workforce.json first.", 404)
         except (OSError, ValueError, KeyError):
             return self.error("workforce.json can't be read. Check it for mistakes.", 500)
@@ -331,6 +346,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.error("Unknown project.", 404)
         if path == "/api/companion/check":
             return self.answer(hub.check_github(project))
+        if path == "/api/companion/agent/open-backup":
+            folder = hub.backup(self.agent(project, body.get("agent")))
+            if not folder or os.name != "nt":
+                return self.error("That folder can't be opened from here.")
+            os.startfile(folder)
+            return self.answer({"text": "Opened the folder."})
         if path.startswith("/api/companion/agent/"):
             agent, action = self.agent(project, body.get("agent")), path.rsplit("/", 1)[1]
             to = self.agent(project, body.get("to")) if action == "give" else None
@@ -340,9 +361,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer({"text": text}) if ok else self.error(text)
         if path.startswith("/api/companion/chat/"):
             agent, action = self.agent(project, body.get("agent")), path.rsplit("/", 1)[1]
-            if not agent or action not in ("send", "stop", "fresh", "seen"):
+            if not agent or action not in ("send", "stop", "fresh", "seen", "model", "open", "archive", "restore", "delete"):
                 return self.error("Unknown agent.", 404)
-            problem = (hub.chats.send(project, agent, body.get("text")) if action == "send" else
+            problem = (hub.chats.change(project, agent, action, body.get("id")) if action in ("open", "archive", "restore", "delete") else
+                       hub.chats.pick(project, agent, body.get("model"), hub.usage.models(hub.registry()["agents"][agent]))
+                       if action == "model" else hub.chats.send(project, agent, body.get("text")) if action == "send" else
                        hub.seen(project, agent) if action == "seen" else getattr(hub.chats, action)(project, agent))
             return self.error(problem) if problem else self.answer({"ok": True})
         if path == "/api/companion/dismiss":
