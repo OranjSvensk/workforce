@@ -53,7 +53,9 @@ class ChatTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
-        self.chats = chat.Chats(folder.name, lambda: REGISTRY)
+        self.chats = chat.Chats(folder.name, lambda: REGISTRY, lambda project: [
+            {"id": "login-page", "owner": "ada", "state": "active", "note": "Nearly\ndone"},
+            {"id": "other", "owner": "basil", "state": "active"}])
         self.addCleanup(self.chats.close)
         self.prompts = []
 
@@ -81,6 +83,8 @@ class ChatTests(unittest.TestCase):
         self.wait()
         self.assertEqual(self.prompts[1], ("T1", "And now?"))
         self.assertIn("Engineer.", self.prompts[0][1])
+        self.assertIn("- login-page (active): Nearly done", self.prompts[0][1])
+        self.assertNotIn("other", self.prompts[0][1])
         self.chats.fresh("game", "ada")
         self.assertEqual(self.wait(), [])
         self.chats.send("game", "ada", "New topic")

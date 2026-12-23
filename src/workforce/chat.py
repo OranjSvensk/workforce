@@ -89,8 +89,8 @@ def stop_tree(process):
 
 
 class Chats:
-    def __init__(self, home, registry):
-        self.folder, self.registry = Path(home) / "logs" / "chats", registry
+    def __init__(self, home, registry, tasks=lambda project: []):
+        self.folder, self.registry, self.tasks = Path(home) / "logs" / "chats", registry, tasks
         self._lock, self._running = threading.RLock(), {}
 
     # Storage -----------------------------------------------------------------
@@ -165,13 +165,16 @@ class Chats:
         threading.Thread(target=self._turn, args=(turn, key, app, target["workspaces"][agent], thread, prompt), daemon=True).start()
         return None
 
-    @staticmethod
-    def _introduction(identity, target, project, agent):
+    def _introduction(self, identity, target, project, agent):
         role = target.get("roles", {}).get(agent)
+        tasks = [f"- {t['id']} ({t['state']}): {' '.join((t.get('note') or 'no note').split())[:300]}"
+                 for t in self.tasks(project) if t.get("owner") == agent][:8]
+        listed = ("Your open tasks on the shared list, for information only:\n" + "\n".join(tasks) if tasks
+                  else "You have no open tasks on the shared list.")
         return (f"You are {identity['name']}, working on {project}.{f' Your role: {role}' if role else ''} "
                 "The project owner is talking to you in a small chat window. You can read files here but not change "
                 "anything, so don't try to edit, run commands or post. If they want work done, say what you would do "
-                "and let them start it as a task. Keep replies short and in plain words.\n\nTheir message:\n")
+                f"and let them start it as a task. Keep replies short and in plain words.\n\n{listed}\n\nTheir message:\n")
 
     def _turn(self, turn, key, app, workspace, thread, prompt):
         reply = problem = None

@@ -72,7 +72,7 @@ class Hub:
         self.home = Path(home)
         self.audit_log = AuditLog(self.home / "logs" / "audit.jsonl")
         self.owner = OwnerSession(command)
-        self.chats = Chats(self.home, self.registry)
+        self.chats = Chats(self.home, self.registry, lambda project: self.queue(project)["tasks"])
         self._file_lock, self._pause_lock = threading.Lock(), threading.Lock()
 
     def registry(self):
