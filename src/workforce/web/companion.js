@@ -479,7 +479,9 @@ function fit() {
 }
 function natural() {
   let height = 0;
-  for (const part of $("panel").children) height += part.tagName === "MAIN" ? part.scrollHeight : part.offsetHeight;
+  for (const part of $("panel").children) height += ["MAIN", "SECTION"].includes(part.tagName) ? part.scrollHeight : part.offsetHeight;
+  // The conversation can be squeezed by a small window, so count what it would like, up to its limit.
+  if (talking && !past) height += Math.min($("log").scrollHeight, 320) - $("log").offsetHeight;
   return height;
 }
 function setSmall(value) {
