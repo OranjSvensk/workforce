@@ -12,8 +12,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from . import work
 from .auth import ROOT
-from .chat import Chats
+from .chat import ROOM, Chats
 from .companion_data import AuditLog, ready_prs, summary
 from .owner_session import OwnerSession, waiting_drafts
 from .usage import Usage
@@ -160,6 +161,8 @@ class Hub:
             agent["new_reply"] = bool(newest and newest > saved.get("seen", {}).get(f"{project}--{agent['id']}", ""))
         enabled = (registry.get("policy", {}).get("allow_owner_posts") is True
                    and (target.get("owner_posts") or {}).get("enabled") is True)
+        newest = self.chats.newest(project, ROOM)
+        found["room_reply"] = bool(newest and newest > saved.get("seen", {}).get(f"{project}--{ROOM}", ""))
         return {**found, "owner": {"enabled": enabled, **self.owner.status(project)}}
 
     # What the buttons do -----------------------------------------------------
@@ -225,8 +228,8 @@ class Hub:
     def presence(self, project, agent, action):
         """Run away, free-branch or back. Returns (worked, what the command said)."""
         words = {"away": ["away"], "free-preview": ["free-branch"], "free": ["free-branch", "--execute"],
-                 "back": ["back", "--execute"]}[action]
-        ok, output = self.run(words[0], agent, project, *words[1:], timeout=120)
+                 "back": ["back", "--execute"], "backup": ["backup"]}[action]
+        ok, output = self.run(words[0], agent, project, *words[1:], timeout=900 if action == "backup" else 120)
         return ok, output if ok else self.last_line(output)
 
     def give(self, project, agent, to):
@@ -310,7 +313,8 @@ class Handler(BaseHTTPRequestHandler):
             query = parse_qs(url.query)
             project = self.project(query.get("project", [None])[0])
             if project and "/chat" in url.path:
-                agent, hub = self.agent(project, query.get("agent", [None])[0]), self.hub
+                wanted, hub = query.get("agent", [None])[0], self.hub
+                agent = ROOM if wanted == ROOM and not url.path.endswith("models") else self.agent(project, wanted)
                 if not agent:
                     return self.error("Unknown agent.", 404)
                 return self.answer(hub.chats.saved(project, agent) if url.path.endswith("saved") else
@@ -346,6 +350,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.error("Unknown project.", 404)
         if path == "/api/companion/check":
             return self.answer(hub.check_github(project))
+        if path == "/api/companion/agent/work":
+            agent = self.agent(project, body.get("agent"))
+            try:
+                return self.answer({"text": work.start(hub.registry(), agent, project, str(body.get("text") or "")[:20_000])}) if agent else self.error("Unknown agent.", 404)
+            except (work.SessionError, OSError, subprocess.SubprocessError) as problem:
+                return self.error(str(problem) if isinstance(problem, work.SessionError) else "The app couldn't be opened.")
         if path == "/api/companion/agent/open-backup":
             folder = hub.backup(self.agent(project, body.get("agent")))
             if not folder or not hasattr(os, "startfile"):  # only Windows has it
@@ -355,16 +365,21 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/companion/agent/"):
             agent, action = self.agent(project, body.get("agent")), path.rsplit("/", 1)[1]
             to = self.agent(project, body.get("to")) if action == "give" else None
-            if not agent or action not in ("away", "free-preview", "free", "back", "give") or (action == "give" and not to):
+            if not agent or action not in ("away", "free-preview", "free", "back", "give", "backup") or (action == "give" and not to):
                 return self.error("Unknown agent.", 404)
             ok, text = hub.give(project, agent, to) if to else hub.presence(project, agent, action)
             return self.answer({"text": text}) if ok else self.error(text)
         if path.startswith("/api/companion/chat/"):
-            agent, action = self.agent(project, body.get("agent")), path.rsplit("/", 1)[1]
+            action = path.rsplit("/", 1)[1]
+            if body.get("agent") == ROOM and action == "send":
+                agents = body.get("agents") if isinstance(body.get("agents"), list) else []
+                problem = hub.chats.ask_room(project, body.get("text"), agents, body.get("rounds"))
+                return self.error(problem) if problem else self.answer({"ok": True})
+            agent = ROOM if body.get("agent") == ROOM and action != "model" else self.agent(project, body.get("agent"))
             if not agent or action not in ("send", "stop", "fresh", "seen", "model", "open", "archive", "restore", "delete"):
                 return self.error("Unknown agent.", 404)
             problem = (hub.chats.change(project, agent, action, body.get("id")) if action in ("open", "archive", "restore", "delete") else
-                       hub.chats.pick(project, agent, body.get("model"), hub.usage.models(hub.registry()["agents"][agent]))
+                       hub.chats.pick(project, agent, body.get("model"), body.get("effort"), hub.usage.models(hub.registry()["agents"][agent]))
                        if action == "model" else hub.chats.send(project, agent, body.get("text")) if action == "send" else
                        hub.seen(project, agent) if action == "seen" else getattr(hub.chats, action)(project, agent))
             return self.error(problem) if problem else self.answer({"ok": True})

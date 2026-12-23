@@ -8,8 +8,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .chat import Chats
-from .usage import Usage, row
+from .chat import ROOM, Chats
+from .usage import EFFORTS, Usage, offer, row
 
 DEMO_REPOSITORY = "example/orchard"
 AGENTS = {"ada": ("Ada Birch", "#16852B", "acorn"), "basil": ("Basil Elm", "#BD7851", "ash"),
@@ -95,7 +95,7 @@ def demo_hub(home):
     hub = DemoHub(home)
     hub.owner = DemoOwner()
     hub.chats = DemoChats(home, hub.registry)
-    hub.usage = Usage(lambda app: [row("5 hours", 35, None), row("Week", 60, None)])
+    hub.usage = DemoUsage(lambda app: [row("5 hours", 35, None), row("Week", 60, None)])
     return hub
 
 
@@ -106,9 +106,17 @@ class DemoChats(Chats):
         return {**super().view(project, agent), "problem": None}
 
     def _run(self, turn, key, app, workspace, thread, prompt):
-        time.sleep(1.5)
+        time.sleep(1)
+        if key[1] == ROOM:
+            return json.dumps({"result": f"(demo) {AGENTS[turn['speaker']][0]} would answer here."}), 0
         return json.dumps({"session_id": "demo", "result": "This is the demo, so nobody read that. With a real setup, "
                            "I'd answer here using your own plan."}), 0
+
+
+class DemoUsage(Usage):
+    def models(self, identity):
+        return [offer("", "Default model", EFFORTS[1:]), offer("big", "Big 2", EFFORTS[1:]), offer("quick", "Quick 2", EFFORTS[1:4]),
+                offer("big-1", "Big 1", more=True)]
 
 
 class DemoOwner:

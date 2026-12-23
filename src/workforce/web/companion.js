@@ -9,10 +9,10 @@ const el = (tag, className, text) => {
 };
 // One small shape per agent, named in workforce.json. Drawn on a 16 by 16 grid.
 const SYMBOLS = {
-  acorn: "M8 1.2c.5 0 .8.4.8.8v1c2.6.2 4.7 1.4 4.7 3.2 0 .5-.4.8-.8.8H3.300c-.4 0-.8-.3-.8-.8C2.5 4.4 4.6 3.2 7.2 3V2c0-.4.3-.8.8-.8zM3.7 8.300h8.600c0 3.2-2.1 5.3-4.3 6.7-2.2-1.4-4.3-3.5-4.3-6.700z",
-  ash: "M8 .8c1.2 1 1.6 2.3 0 4-1.6-1.7-1.2-3 0-4zM7.4 5.300h1.200v1.500c1.2-1.7 2.8-2 4.7-1.6-.6 1.9-2.3 2.9-4.7 2.700v1.700c1.2-1.7 2.8-2 4.7-1.6-.6 1.9-2.3 2.9-4.7 2.700v4.500H7.400v-4.500c-2.4.2-4.1-.8-4.7-2.7 1.9-.4 3.5-.1 4.7 1.600V7.900c-2.4.2-4.1-.8-4.7-2.7 1.9-.4 3.5-.1 4.7 1.600z",
-  grove: "M5 1.5 9 9H5.700v5.500H4.300V9H1zM11.5 5l3.5 6.200h-2.800v3.300h-1.400v-3.300H9.100L10 9.6 9.3 8.700z",
-  linden: "M8 4.200C8.7 2 10.3 1.3 11.8 1.600c2.2.4 3.1 2.7 2.2 4.9-1 2.4-3.2 4.3-5.3 5.500v3H7.300v-3C5.2 10.8 3 8.9 2 6.500c-.9-2.2 0-4.5 2.2-4.900C5.7 1.3 7.3 2 8 4.200z",
+  acorn: "M8 1.2c.5 0 .8.4.8.8v1c2.6.2 4.7 1.4 4.7 3.2 0 .5-.4.8-.8.8H3.3c-.4 0-.8-.3-.8-.8C2.5 4.4 4.6 3.2 7.2 3V2c0-.4.3-.8.8-.8zM3.7 8.3h8.6c0 3.2-2.1 5.3-4.3 6.7-2.2-1.4-4.3-3.5-4.3-6.7z",
+  ash: "M8 .8c1.2 1 1.6 2.3 0 4-1.6-1.7-1.2-3 0-4zM7.4 5.3h1.2v1.5c1.2-1.7 2.8-2 4.7-1.6-.6 1.9-2.3 2.9-4.7 2.7v1.7c1.2-1.7 2.8-2 4.7-1.6-.6 1.9-2.3 2.9-4.7 2.7v4.5H7.4v-4.5c-2.4.2-4.1-.8-4.7-2.7 1.9-.4 3.5-.1 4.7 1.6V7.9c-2.4.2-4.1-.8-4.7-2.7 1.9-.4 3.5-.1 4.7 1.6z",
+  grove: "M5 1.5 9 9H5.7v5.5H4.3V9H1zM11.5 5l3.5 6.2h-2.8v3.3h-1.4v-3.3H9.1L10 9.6 9.3 8.7z",
+  linden: "M8 4.2C8.7 2 10.3 1.3 11.8 1.6c2.2.4 3.1 2.7 2.2 4.9-1 2.4-3.2 4.3-5.3 5.5v3H7.3v-3C5.2 10.8 3 8.9 2 6.5c-.9-2.2 0-4.5 2.2-4.9C5.7 1.3 7.3 2 8 4.2z",
 };
 const SVG = "http://www.w3.org/2000/svg";
 let people = {};
@@ -152,6 +152,16 @@ function planUsage(usage) {
   return box;
 }
 
+function roomItem(unread) {
+  const li = el("li"), row = el("button", "row person"), doing = el("span", "doing");
+  row.type = "button";
+  doing.append(el("span", "title", "Everyone"), el("span", "soft line", "Ask all of them at once"));
+  row.append(icon("room"), doing, el("span", unread ? "unread" : "soft", unread ? "New reply" : ""));
+  row.addEventListener("click", () => openChat(ROOM));
+  li.append(row);
+  return li;
+}
+
 function aboutAgent(agent) {
   const parts = [];
   for (const each of agent.tasks) {
@@ -173,7 +183,7 @@ function aboutAgent(agent) {
 }
 
 // Away, and freeing a branch --------------------------------------------------
-let asking = false;
+let asking = false, roomUnread = false;
 function manage(agent) {
   const name = agent.name.split(" ")[0], row = el("div", "choices"), line = [];
   if (agent.usage) line.push(planUsage(agent.usage));
@@ -191,6 +201,7 @@ function manage(agent) {
       row.append(button(`Give tasks to ${other.name.split(" ")[0]}`, "link", () => tend("give", { to: other.id })));
     }
   }
+  row.append(button("Back up now", "link", () => tend("backup")));
   if (agent.backup) {
     const place = el("p", "soft backup", `Backed up ${ago(agent.backup.at)}: ${agent.backup.path}`);
     row.append(button("Open backup", "link", () => tend("open-backup")));
@@ -200,7 +211,7 @@ function manage(agent) {
 }
 async function tend(action, extra) {
   asking = true;
-  $("manage").replaceChildren(el("p", "soft", "Working on it…")); fit();
+  $("manage").replaceChildren(el("p", "soft", action === "backup" ? "Backing up and checking the copy. This can take a minute…" : "Working on it…")); fit();
   let text, failed = false;
   try { text = (await call(`/api/companion/agent/${action}`, { agent: talking, ...extra })).text; }
   catch (error) { text = error.message; failed = true; }
@@ -256,23 +267,53 @@ async function change(action, each) {
   heard = "";
   if (action === "open" && !problem) { await showPast(false); $("text").focus(); } else await drawPast(problem);
 }
+const LEVELS = { minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" };
+let offered = [];
 async function loadModels(id) {
-  const pick = $("model"), kept = pick.value;
+  offered = []; setModel("", "");
+  if (id === ROOM) return;
   let found = [];
   try { found = await call(`/api/companion/chat/models?project=${encodeURIComponent(project)}&agent=${encodeURIComponent(id)}`); } catch { /* the default still works */ }
   if (id !== talking) return;
-  pick.replaceChildren(new Option("Default model", ""), ...found.map((each) => new Option(each.name, each.id)));
-  setModel(kept);
+  const model = $("model").value, effort = $("effort").value;
+  offered = found;
+  const more = el("optgroup");
+  more.label = "More models";
+  for (const each of found) (each.more ? more : $("model")).append(new Option(each.name, each.id));
+  if (found.length) $("model").replaceChildren(...found.filter((each) => !each.more).map((each) => new Option(each.name, each.id)), ...(more.childElementCount ? [more] : []));
+  setModel(model, effort);
 }
-function setModel(value) {
-  const pick = $("model");
-  if (value && ![...pick.options].some((each) => each.value === value)) pick.append(new Option(value, value));
+function setModel(value, effort) {
+  const pick = $("model"), level = $("effort");
+  if (![...pick.options].some((each) => each.value === (value || ""))) pick.append(new Option(value, value));
   pick.value = value || "";
+  const levels = offered.find((each) => each.id === pick.value)?.efforts || (effort ? [effort] : []);
+  level.replaceChildren(new Option("Default reasoning", ""), ...levels.map((each) => new Option(LEVELS[each] || each, each)));
+  level.value = levels.includes(effort) ? effort : "";
+  level.parentElement.hidden = !levels.length;
 }
 
 // Chat ----------------------------------------------------------------------
 const unsent = {};
-let talking = null, heard = "";
+const ROOM = "+room";
+let talking = null, heard = "", lastSaid = "";
+const chatName = (id) => id === ROOM ? "Everyone" : people[id].name;
+function seats() {
+  const able = Object.values(people).filter((each) => !each.away && !each.usage?.out);
+  const now = new Set([...$("who").querySelectorAll("input")].filter((box) => !box.checked).map((box) => box.value));
+  $("who").replaceChildren(...Object.values(people).map((each) => {
+    const label = el("label"), box = el("input"), ready = able.includes(each);
+    box.type = "checkbox"; box.value = each.id; box.checked = ready && !now.has(each.id); box.disabled = !ready;
+    label.title = ready ? "" : "Away or out of usage";
+    label.append(box, symbol(each.id), each.name.split(" ")[0]);
+    return label;
+  }));
+}
+async function startWork() {
+  const text = $("text").value.trim() || lastSaid;
+  if (!text) return aside("Write what you want done first.");
+  try { aside((await call("/api/companion/agent/work", { agent: talking, text })).text); $("text").value = ""; } catch (error) { aside(error.message); }
+}
 function showChat(on) {
   $("chat").hidden = $("back").hidden = !on;
   document.querySelector("main").hidden = document.querySelector("footer").hidden = on;
@@ -280,10 +321,13 @@ function showChat(on) {
 }
 function openChat(id) {
   talking = id; heard = ""; asking = false;
-  const name = people[id].name.split(" ")[0];
-  $("about").open = false; $("log").replaceChildren();
+  const name = chatName(id).split(" ")[0], room = id === ROOM;
+  $("about").open = false; lastSaid = ""; $("log").replaceChildren();
   $("text").value = unsent[id] || ""; $("text").placeholder = `Message ${name}`;
-  $("headline").textContent = people[id].name; aboutAgent(people[id]);
+  $("headline").textContent = chatName(id);
+  $("about").hidden = $("manage").hidden = $("model").parentElement.hidden = $("work").hidden = room;
+  $("seats").hidden = !room;
+  if (room) seats(); else aboutAgent(people[id]);
   setModel(""); showChat(true); showPast(false); loadModels(id); $("text").focus();
 }
 function closeChat() {
@@ -299,21 +343,26 @@ async function listen() {
     const key = JSON.stringify(found);
     if (id !== talking || past || key === heard) return;
     heard = key;
-    if (document.activeElement !== $("model")) setModel(found.model);
-    const name = people[id].name.split(" ")[0], log = $("log");
+    if (!["model", "effort"].includes(document.activeElement?.id)) setModel(found.model, found.effort);
+    const room = id === ROOM, name = room ? "The room" : people[id].name.split(" ")[0], log = $("log");
+    lastSaid = found.messages.filter((message) => message.who === "you").at(-1)?.text || "";
     const lines = found.messages.map((message) => {
-      const line = el("div", `said ${{ you: "you", agent: "them" }[message.who] || "aside"}`, message.text);
+      const line = el("div", `said ${message.who === "you" ? "you" : message.who === "note" ? "aside" : "them"}`, message.text);
+      if (people[message.who]) {
+        const by = el("p", "by", people[message.who].name.split(" ")[0]);
+        by.prepend(symbol(message.who)); line.prepend(by);
+      }
       line.title = new Date(message.at).toLocaleString();
       return line;
     });
-    if (found.working) lines.push(el("div", "said aside", `${name} is thinking…`));
+    if (found.working) lines.push(el("div", "said aside", `${room ? people[found.speaker]?.name.split(" ")[0] || name : name} is thinking…`));
     if (found.problem) lines.push(el("div", "said aside", found.problem));
-    if (!lines.length) lines.push(el("div", "said aside", `Ask ${name} anything about the project. ${name} can read files here but not change them. It answers through ${found.app}, using your own plan.`));
+    if (!lines.length) lines.push(el("div", "said aside", room ? "Ask one question and they answer in turn, then respond to each other. Each answer uses that agent's plan. They can read files but not change them." : `Ask ${name} anything about the project. ${name} can read files here but not change them. It answers through ${found.app}, using your own plan.`));
     log.replaceChildren(...lines);
     $("send").hidden = found.working || !!found.problem; $("stop").hidden = !found.working;
-    $("fresh").hidden = !found.messages.length || found.working;
+    $("fresh").hidden = !found.messages.length || found.working; $("work").hidden = room || found.working;
     fit(); log.scrollTop = log.scrollHeight;
-    if (found.messages.some((message) => message.who === "agent")) call("/api/companion/chat/seen", { agent: id }).catch(() => {});
+    if (found.messages.some((message) => !["you", "note"].includes(message.who))) call("/api/companion/chat/seen", { agent: id }).catch(() => {});
   } catch (error) { if (id === talking) aside(error.message); }
 }
 function aside(text) {
@@ -327,8 +376,9 @@ async function chatAct(action, extra) {
 async function send() {
   const text = $("text").value.trim();
   if (!text || $("send").hidden) return;
+  const extra = talking === ROOM ? { agents: [...$("who").querySelectorAll("input:checked")].map((box) => box.value), rounds: Number($("rounds").value) } : {};
   $("text").value = "";
-  if (!await chatAct("send", { text })) $("text").value = text;
+  if (!await chatAct("send", { text, ...extra })) $("text").value = text;
 }
 
 function drawPill(waiting, agents) {
@@ -337,6 +387,7 @@ function drawPill(waiting, agents) {
     mark.append(symbol(agent.id));
     return mark;
   });
+  if (roomUnread) { const mark = el("span", "mark new"); mark.append(icon("room")); marks.push(mark); }
   if (paused) marks.push(el("span", "count", "Paused"));
   else if (waiting) marks.push(el("span", "count", String(waiting)));
   $("pill").replaceChildren(...marks);
@@ -348,6 +399,7 @@ function headline(waiting, agents) {
   if (paused) return "Everyone is paused";
   if (waiting) return `${plural(waiting, "thing")} need${waiting === 1 ? "s" : ""} you`;
   const replied = agents.filter((agent) => agent.new_reply).map((agent) => agent.name.split(" ")[0]);
+  if (roomUnread) replied.push("The room");
   if (replied.length) return `${replied.join(" and ")} replied`;
   const working = agents.filter((agent) => agent.active).length;
   return working ? `All good, ${working} working` : "All quiet";
@@ -359,7 +411,7 @@ function draw(data) {
   const key = JSON.stringify(data) + Math.floor(Date.now() / 60000);
   if (key === drawn) return;
   drawn = key;
-  owner = data.owner;
+  owner = data.owner; roomUnread = data.room_reply;
   people = Object.fromEntries(data.agents.map((agent) => [agent.id, agent]));
   $("signin").hidden = !owner.enabled || (owner.state === "signed_out" && !owner.error);
   $("signin-text").textContent = owner.state === "signed_in" ? `Signed in as ${owner.login}`
@@ -373,7 +425,7 @@ function draw(data) {
   // A PR counts as waiting only once GitHub has confirmed it is still open.
   const waiting = data.needs_you.filter((item) => item.kind !== "pr" || item.checked_at);
   const main = data.default_branch;
-  $("headline").textContent = talking && people[talking] ? people[talking].name : headline(waiting.length, data.agents);
+  $("headline").textContent = talking === ROOM ? "Everyone" : talking && people[talking] ? people[talking].name : headline(waiting.length, data.agents);
   if (talking && people[talking]) aboutAgent(people[talking]);
   $("branch").replaceChildren(...(paused ? ["Nothing goes to GitHub. Open sessions keep running."]
     : data.queue_error ? [data.queue_error]
@@ -381,7 +433,7 @@ function draw(data) {
   $("branch").title = main.checked_at ? `${main.name}, checked ${ago(main.checked_at)}` : main.name;
   $("needs").replaceChildren(...waiting.map(needItem));
   $("needs").hidden = !waiting.length;
-  $("agents").replaceChildren(...data.agents.map(agentItem));
+  $("agents").replaceChildren(...data.agents.map(agentItem), ...(data.agents.length > 1 ? [roomItem(data.room_reply)] : []));
   drawPill(waiting.length, data.agents);
   if (!busy) pauseLabel(paused ? "Resume" : "Pause everyone");
   fit();
@@ -389,12 +441,13 @@ function draw(data) {
 
 // Icons are drawn on a 16 by 16 grid, like the agent symbols.
 const ICONS = {
+  room: "M2 3h9v6H6l-2.5 2V9H2zM12 6h2v6h-1.5v2L10 12H7v-1.5h5z",
   back: "M10.2 2.8 11.2 3.8 7 8l4.2 4.2-1 1L5 8z",
-  pinned: "M5.5 1.500h5v1l-.8.8v3.400l2.3 2.300v1.200H8.700V15H7.300v-4.800H4V9l2.3-2.300V3.300l-.8-.8z",
-  loose: "M5.5 1.500h5v1l-.8.8v3.400l2.3 2.300v1.200H8.700V15H7.300v-4.800H4V9l2.3-2.300V3.300l-.8-.8zM2 1.2 14.8 14l-1 1L1 2.200z",
-  shrink: "M3 7.300h10v1.400H3z",
-  check: "M8 2.500a5.5 5.5 0 0 1 4.3 2.100V2.500h1.400v4.700H9V5.800h2.500A4.1 4.1 0 1 0 12.1 8.600h1.400A5.5 5.5 0 1 1 8 2.500z",
-  pause: "M4.5 3h2.300v10H4.500zM9.2 3h2.300v10H9.200z",
+  pinned: "M5.5 1.5h5v1l-.8.8v3.4l2.3 2.3v1.2H8.7V15H7.3v-4.8H4V9l2.3-2.3V3.3l-.8-.8z",
+  loose: "M5.5 1.5h5v1l-.8.8v3.4l2.3 2.3v1.2H8.7V15H7.3v-4.8H4V9l2.3-2.3V3.3l-.8-.8zM2 1.2 14.8 14l-1 1L1 2.2z",
+  shrink: "M3 7.3h10v1.4H3z",
+  check: "M8 2.5a5.5 5.5 0 0 1 4.3 2.1V2.5h1.4v4.7H9V5.8h2.5A4.1 4.1 0 1 0 12.1 8.6h1.4A5.5 5.5 0 1 1 8 2.5z",
+  pause: "M4.5 3h2.3v10H4.5zM9.2 3h2.3v10H9.2z",
   play: "M5 3l8 5-8 5z",
 };
 function icon(name) {
@@ -508,7 +561,11 @@ $("text").addEventListener("keydown", (event) => {
 $("stop").addEventListener("click", () => chatAct("stop"));
 $("fresh").addEventListener("click", async () => { await chatAct("fresh"); await showPast(false); $("text").focus(); });
 $("history-open").addEventListener("click", () => showPast(!past));
-$("model").addEventListener("change", () => chatAct("model", { model: $("model").value || null }));
+for (const id of ["model", "effort"]) $(id).addEventListener("change", async () => {
+  setModel($("model").value, $("effort").value);
+  await chatAct("model", { model: $("model").value || null, effort: $("effort").value || null });
+});
+$("work").addEventListener("click", startWork);
 $("about").addEventListener("toggle", fit);
 setInterval(listen, 1500);
 

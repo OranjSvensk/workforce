@@ -16,6 +16,7 @@ from .chat import NO_WINDOW, app_for, child_env, stop_tree
 
 EVERY_SECONDS = 600
 WAIT_SECONDS = 45
+EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,63}")
 
 
@@ -98,26 +99,81 @@ def output_of(command):
         timer.cancel()
 
 
+def offer(model, name, efforts=(), more=False, **extra):
+    """One choice in the picker. An empty ID is the app's own default."""
+    return {"id": model, "name": name, "efforts": [e for e in efforts if e in EFFORTS], "more": more, **extra}
+
+
 def agy_models(output):
-    pairs = [line.split("\t") for line in output.splitlines() if "\t" in line]
-    return [{"id": pair[0].strip(), "name": pair[1].strip()} for pair in pairs if MODEL.fullmatch(pair[0].strip())]
+    """Antigravity lists each reasoning level as its own model, such as neon-low and neon-high. Join them up."""
+    found = {}
+    for line in output.splitlines():
+        model, _, name = (part.strip() for part in line.partition("\t"))
+        if not name or not MODEL.fullmatch(model):
+            continue
+        effort = next((e for e in EFFORTS if model.endswith("-" + e)), None)
+        base = model[:-len(effort) - 1] if effort else model
+        entry = found.setdefault(base, offer(base, re.sub(r"\s*\([^)]*\)$", "", name) if effort else name,
+                                             more=not model.startswith("gemini"), joined=bool(effort)))
+        if effort:
+            entry["efforts"].append(effort)
+    for entry in found.values():
+        entry["efforts"].sort(key=EFFORTS.index)
+    return [offer("", "Default model"), *found.values()] if found else []
 
 
 def codex_models(result):
-    return [{"id": m["model"], "name": m.get("displayName") or m["model"]} for m in result.get("data", [])
-            if not m.get("hidden") and MODEL.fullmatch(str(m.get("model")))]
+    listed = [m for m in result.get("data", []) if not m.get("hidden") and MODEL.fullmatch(str(m.get("model")))]
+
+    def efforts(m):
+        return [e.get("reasoningEffort") for e in m.get("supportedReasoningEfforts") or []]
+    default = next((m for m in listed if m.get("isDefault")), None)
+    return [offer("", f"Default ({default.get('displayName') or default['model']})" if default else "Default model", efforts(default or {})),
+            *(offer(m["model"], m.get("displayName") or m["model"], efforts(m), more=number > 3) for number, m in enumerate(listed))] if listed else []
+
+
+def claude_models(response):
+    found = []
+    for m in response.get("models", []):
+        value, name = str(m.get("value")), str(m.get("displayName") or m.get("value"))
+        if value == "default":
+            now_is = str(m.get("description") or "").split("\u00b7")[0].strip()
+            found.insert(0, offer("", f"Default ({now_is})" if now_is else "Default model", m.get("supportedEffortLevels") or []))
+        elif MODEL.fullmatch(value):
+            found.append(offer(value, name, m.get("supportedEffortLevels") or [], more=value.startswith("claude-")))
+    return found
+
+
+def ask_claude(binary):
+    """Claude Code describes its models when a program connects. No message is sent."""
+    process, timer = ask([binary, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--restricted",
+                          "--tools", "", "--strict-mcp-config", "--no-session-persistence"])
+    try:
+        process.stdin.write(json.dumps({"type": "control_request", "request_id": "1", "request": {"subtype": "initialize"}}) + "\n")
+        process.stdin.flush()
+        for line in process.stdout:
+            found = json.loads(line) if line.startswith("{") else {}
+            if found.get("type") == "control_response":
+                return found["response"].get("response") or {}
+        return {}
+    finally:
+        timer.cancel()
+        stop_tree(process)
+        process.stdin.close()
+        process.stdout.close()
+        process.wait(10)
 
 
 def models(app):
-    """What the agent's own app offers. Claude Code has no list, but these names always mean its latest models."""
+    """What the agent's own app offers, or [] when it can't say."""
     binary = shutil.which(app)
-    if app == "claude":
-        return [{"id": name.lower(), "name": name} for name in ("Opus", "Sonnet", "Haiku", "Fable")]
     if not binary:
         return []
     try:
+        if app == "claude":
+            return claude_models(ask_claude(binary))
         return codex_models(ask_codex(binary, "model/list", {})) if app == "codex" else agy_models(output_of([binary, "models"]))
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         return []
 
 

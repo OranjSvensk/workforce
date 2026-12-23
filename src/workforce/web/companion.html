@@ -29,17 +29,21 @@
     <details id="about"><summary id="about-title"></summary><div id="about-more"></div></details>
     <div id="manage"></div>
     <div id="tools">
-      <label><span class="sr">Model</span><select id="model"><option value="">Default model</option></select></label>
+      <label class="pick"><span class="sr">Model</span><select id="model"><option value="">Default model</option></select></label>
+      <label class="pick"><span class="sr">Reasoning level</span><select id="effort"></select></label>
       <button id="history-open" class="link" type="button">Past chats</button>
       <button id="fresh" class="link" type="button">New chat</button>
     </div>
     <div id="history" hidden></div>
     <div id="log" role="log" aria-label="Conversation" tabindex="0"></div>
     <form id="compose">
+      <fieldset id="seats" hidden><legend class="sr">Who answers</legend><span id="who"></span>
+        <label>Rounds <select id="rounds"><option>1</option><option selected>2</option><option>3</option></select></label></fieldset>
       <textarea id="text" rows="2" maxlength="8000" aria-label="Message"></textarea>
       <div class="choices">
         <button id="send" class="main" type="submit">Send</button>
         <button id="stop" type="button" hidden>Stop</button>
+        <button id="work" type="button" title="Opens their real app, where they can change files">Start as real work</button>
       </div>
     </form>
   </section>

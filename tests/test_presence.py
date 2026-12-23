@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from workforce import autonomy, presence
+from workforce import autonomy, backup, presence
 from workforce.session import SessionError
 
 
@@ -120,6 +120,26 @@ class FreeBranchTests(unittest.TestCase):
         with self.assertRaisesRegex(SessionError, "half finished"):
             self.run_("free-branch")
         self.assertEqual((self.files(), self.branch()), (before, "agent/leaf"))
+
+    def test_backup_can_restore_everything_elsewhere(self):
+        before = self.make_mess()
+        (self.work / "private").mkdir()
+        (self.work / "private" / "notes.txt").write_text("keep me")
+        (self.work / ".git").read_text()
+        root = Path(self.main.parent, "backups")
+        target = {"repository": "org/game", "default_branch": "main", "workspaces": {"ada": str(self.work)}, "backup_ignored": ["private", "../main"]}
+        with patch.object(autonomy, "registered", return_value=({}, target)), patch.object(backup, "audit"), \
+                patch.object(backup, "select_project", return_value=("game", {"backup_folder": str(root)})), redirect_stdout(io.StringIO()):
+            backup.run(argparse.Namespace(command="backup", agent="ada", project="game"))
+        self.assertEqual((self.files(), self.branch()), (before, "agent/leaf"))
+        [folder] = root.iterdir()
+        self.assertEqual([p.name for p in (folder / "ignored").iterdir()], ["private"])
+        clone = Path(self.main.parent, "clone")
+        self.git(self.main, "clone", "-q", "-b", "main", "--single-branch", str(self.main), str(clone))
+        self.git(clone, "fetch", "-q", str(folder / "work.bundle"), "refs/*:refs/backup/*")
+        self.assertEqual(self.git(clone, "rev-parse", "refs/backup/heads/agent/leaf"), self.tip)
+        saved = self.git(clone, "for-each-ref", "--format=%(refname)", "refs/backup/workforce/saved/ada/")
+        self.assertEqual(self.git(clone, "show", f"{saved}:new draft é.txt"), "draft")
 
     def test_away_only_changes_the_label(self):
         before = self.make_mess()

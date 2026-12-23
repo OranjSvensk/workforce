@@ -20,7 +20,8 @@ class CommandTests(unittest.TestCase):
         with patch.object(chat.shutil, "which", side_effect=lambda name: name):
             for app, needed in (("claude", ["--restricted", "Read,Grep,Glob", "--strict-mcp-config", "--resume"]),
                                 ("codex", ["read-only", "--ignore-user-config", "resume"]), ("agy", ["plan", "--sandbox", "--conversation"])):
-                command, stdin = chat.command_for(app, "w", "T1", "--hello & del", "m-1")
+                command, stdin = chat.command_for(app, "w", "T1", "--hello & del", "m-1", "high")
+                self.assertTrue("high" in command or 'model_reasoning_effort="high"' in command)
                 self.assertEqual(command[command.index("--model") + 1], "m-1")
                 self.assertTrue(set(needed) <= set(command), command)
                 self.assertIn("T1", command)
@@ -153,14 +154,50 @@ class ChatTests(unittest.TestCase):
             self.assertTrue(self.chats.change("game", "ada", "delete", bad))
 
     def test_model_choice_is_kept_and_checked(self):
-        offered = [{"id": "opus", "name": "Opus"}]
-        self.assertTrue(self.chats.pick("game", "ada", "--danger", offered))
-        self.assertIsNone(self.chats.pick("game", "ada", "opus", offered))
-        self.assertEqual(self.chats.view("game", "ada")["model"], "opus")
+        offered = [{"id": "", "efforts": ["low"]}, {"id": "opus", "efforts": ["low", "high"]}, {"id": "neon", "efforts": ["low", "high"], "joined": True}]
+        self.assertTrue(self.chats.pick("game", "ada", "--danger", None, offered))
+        self.chats.pick("game", "ada", "neon", "high", offered)
+        self.assertEqual(self.chats.to_run("game", "ada"), ("neon-high", None))
+        self.chats.pick("game", "ada", "neon", None, offered)
+        self.assertEqual(self.chats.to_run("game", "ada"), ("neon-low", None))
+        self.chats.pick("game", "ada", None, "high", offered)
+        self.assertEqual(self.chats.to_run("game", "ada"), (None, None))
+        self.assertIsNone(self.chats.pick("game", "ada", "opus", "high", offered))
+        self.assertEqual(self.chats.to_run("game", "ada"), ("opus", "high"))
+        self.assertEqual(self.chats.view("game", "ada")["effort"], "high")
         self.chats.fresh("game", "ada")
         self.assertEqual(self.chats.model("game", "ada"), "opus")
-        self.chats.pick("game", "ada", None, offered)
+        self.chats.pick("game", "ada", None, None, offered)
         self.assertIsNone(self.chats.model("game", "ada"))
+
+    def room(self, answers, agents=("ada", "basil"), rounds=2):
+        def run(turn, key, app, workspace, thread, prompt):
+            self.prompts.append((turn["speaker"], prompt))
+            text = answers[len(self.prompts) - 1]
+            if app == "claude":
+                return json.dumps({"result": text}) if text else "", 0
+            return json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": text}}) if text else "", 0
+        with patch.object(self.chats, "_run", side_effect=run):
+            problem = self.chats.ask_room("game", "What next?", list(agents), rounds)
+            return problem, [(m["who"], m["text"]) for m in self.wait(chat.ROOM)]
+
+    def test_room_takes_turns_then_stops(self):
+        problem, said = self.room(["Icons", "Search", "Agreed", "PASS."])
+        self.assertIsNone(problem)
+        self.assertEqual(said, [("you", "What next?"), ("ada", "Icons"), ("basil", "Search"), ("ada", "Agreed")])
+        self.assertEqual([who for who, _ in self.prompts], ["ada", "basil", "ada", "basil"])
+        self.assertIn("Ada Birch: Icons", self.prompts[1][1])
+        self.assertNotIn("PASS", self.prompts[0][1])
+
+    def test_room_skips_an_agent_that_cannot_answer(self):
+        _, said = self.room(["Icons", None, "More", "unused"])
+        self.assertEqual([who for who, _ in said], ["you", "ada", "note", "ada"])
+        self.assertEqual(len(self.prompts), 3)
+
+    def test_room_checks_who_and_how_long(self):
+        for agents, rounds in ((["ada"], 2), (["ada", "nobody"], 2), (["ada", "basil"], 9), (["ada", "basil"], "2"), (["ada", "dill"], 1)):
+            self.assertTrue(self.room([], agents, rounds)[0])
+        self.assertEqual(self.prompts, [])
 
     def test_chats_from_before_are_kept(self):
         old = self.chats.folder / "game--ada.jsonl"

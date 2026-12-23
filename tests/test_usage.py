@@ -44,9 +44,20 @@ class UsageTests(unittest.TestCase):
         self.assertEqual((found.of(me)["out"], found.of(me, "gemini-4")["out"], found.of(me, "claude-x")["out"]), (False, False, True))
 
     def test_model_lists_are_read(self):
-        self.assertEqual(usage.agy_models("Fetching available models...\nm-1\tModel One\n--bad\tNo"), [{"id": "m-1", "name": "Model One"}])
-        found = usage.codex_models({"data": [{"model": "a", "displayName": "A"}, {"model": "b", "hidden": True}, {"model": "-x"}]})
-        self.assertEqual(found, [{"id": "a", "name": "A"}])
+        def short(found):
+            return [(m["id"], m["name"], m["efforts"], m["more"]) for m in found]
+        agy = "Fetching...\ngemini-4-neon-high\tGemini Neon (High)\ngemini-4-neon-low\tGemini Neon (Low)\nclaude-x-low\tClaude X (Low)\n--bad\tNo"
+        self.assertEqual(short(usage.agy_models(agy)), [("", "Default model", [], False), ("gemini-4-neon", "Gemini Neon", ["low", "high"], False),
+                                                       ("claude-x", "Claude X", ["low"], True)])
+        codex = {"data": [{"model": "a", "displayName": "A", "isDefault": True, "supportedReasoningEfforts": [{"reasoningEffort": "low"}]},
+                          {"model": "b", "hidden": True}, {"model": "-x"}]}
+        self.assertEqual(short(usage.codex_models(codex)), [("", "Default (A)", ["low"], False), ("a", "A", ["low"], False)])
+        claude = {"models": [{"value": "default", "description": "Opus 5.5 \u00b7 Best", "supportedEffortLevels": ["low", "odd"]},
+                             {"value": "opus", "displayName": "Opus 5.5"}, {"value": "claude-opus-5", "displayName": "Opus 5"}]}
+        self.assertEqual(short(usage.claude_models(claude)), [("", "Default (Opus 5.5)", ["low"], False), ("opus", "Opus 5.5", [], False),
+                                                             ("claude-opus-5", "Opus 5", [], True)])
+        for reader, empty in ((usage.agy_models, ""), (usage.codex_models, {}), (usage.claude_models, {})):
+            self.assertEqual(reader(empty), [])
 
     def test_a_broken_app_is_only_unknown(self):
         def broken(app):

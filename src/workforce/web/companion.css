@@ -79,9 +79,18 @@ progress.high::-webkit-progress-value { background: var(--accent); }
 #manage .choices { flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; }
 .said-back { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 6px; }
 #about-more { max-height: 180px; overflow-y: auto; }
-#tools { display: flex; align-items: center; gap: 12px; padding: 4px 0 8px; }
-#tools label { flex: 1; min-width: 0; }
+#tools { display: flex; align-items: center; padding: 4px 0 8px; }
+#tools { flex-wrap: wrap; gap: 6px 12px; }
+#tools .pick { flex: 1 1 40%; min-width: 0; }
 #tools select { width: 100%; padding: 3px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font: inherit; font-size: 12.5px; }
+#seats { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin: 0 0 8px; padding: 0; border: 0; font-size: 12.5px; }
+#seats label { display: inline-flex; align-items: center; gap: 5px; }
+#who { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+#seats select { border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; font: inherit; }
+input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
+.by { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font-weight: 600; font-size: 12.5px; white-space: normal; }
+.person > .glyph { width: 15px; height: 15px; color: var(--soft); }
+.mark .glyph { width: 18px; height: 18px; }
 #history { display: grid; gap: 2px; max-height: 340px; overflow-y: auto; padding-bottom: 6px; }
 .past { padding: 6px 0; border-bottom: 1px solid var(--line); }
 .past-title { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

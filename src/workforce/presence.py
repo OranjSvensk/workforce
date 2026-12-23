@@ -18,7 +18,7 @@ from .session import SessionError, _clean_git_env, git
 
 COMMANDS = ("away", "free-branch", "back")
 # The companion makes these reads by itself, so they don't show that an agent is working.
-NOT_WORK = {"branch_ci.read", "pull_request.read", "capabilities", "agent.away", "agent.back", "branch.freed"}
+NOT_WORK = {"branch_ci.read", "pull_request.read", "capabilities", "agent.away", "agent.back", "branch.freed", "agent.backup"}
 BUSY_MINUTES = 10
 
 
