@@ -32,7 +32,8 @@ function symbol(id) {
 }
 const RESULTS = { success: ["Checks passing", "good"], failure: ["Checks failing", "bad"], pending: ["Checks running", "soft"], none: ["No checks ran", "soft"] };
 let project = null, paused = false, asleep = false, busy = false, checkedOnce = false, drawn = "";
-let owner = { state: "signed_out" }, deciding = null;
+let owner = { state: "signed_out" }, deciding = null, checkedAt = 0;
+const opened = new Set();
 
 function ago(stamp) {
   const minutes = Math.max(0, Math.round((Date.now() - Date.parse(stamp)) / 60000));
@@ -101,14 +102,13 @@ function needItem(item) {
   if (item.kind === "draft") draftItem(item, li);
   const line = el("div", "actions soft");
   if (item.kind === "pr") {
-    if (item.checked_at) line.append(result(item.result), el("span", "", `checked ${ago(item.checked_at)}`));
-    else line.append(el("span", "", "Not checked on GitHub yet"));
     if (/^https:\/\/github\.com\//.test(item.url)) {
-      const link = el("a", "", "Open");
+      const link = el("a", "go", "Review on GitHub");
       link.href = item.url; link.target = "_blank"; link.rel = "noreferrer";
-      link.setAttribute("aria-label", `Open PR ${item.number} on GitHub`);
+      link.setAttribute("aria-label", `Review PR ${item.number} on GitHub`);
       line.append(link);
     }
+    line.append(result(item.result));
   } else if (item.at) line.append(el("span", "", ago(item.at)));
   if (item.kind === "draft" && item.url) {
     const link = el("a", "", "See where it goes");
@@ -121,23 +121,49 @@ function needItem(item) {
 }
 
 function agentItem(agent) {
-  const li = el("li"), row = el("div", "row");
-  row.append(symbol(agent.id), el("span", "title", agent.name),
-             el("span", agent.active ? "good" : "soft", agent.active ? "Active" : agent.last_at ? ago(agent.last_at) : "No activity yet"));
+  const li = el("li"), box = el("details"), top = el("summary", "row");
+  const task = agent.tasks[0], doing = el("span", "doing");
+  const text = task ? task.title : agent.reviews.length ? `Reviewing ${agent.reviews[0]}` : "No task";
+  doing.append(el("span", "title", agent.name.split(" ")[0]), el("span", "soft line", text));
+  top.append(symbol(agent.id), doing, el("span", agent.active ? "good" : "soft", agent.active ? "Working" : agent.last_at ? ago(agent.last_at) : ""));
+  box.append(top);
+  box.open = opened.has(agent.id);
+  box.addEventListener("toggle", () => { box.open ? opened.add(agent.id) : opened.delete(agent.id); fit(); });
+  for (const each of agent.tasks) {
+    const entry = el("div", "task"), name = el("p", "", each.title);
+    name.title = each.id;
+    if (each.state !== "active") name.append(` (${each.state === "review" ? "in review" : each.state})`);
+    entry.append(name);
+    if (each.note) entry.append(el("p", "soft", each.note));
+    if (each.updated) entry.append(el("p", "soft", `Updated ${ago(each.updated)}`));
+    box.append(entry);
+  }
   const where = [agent.branch || "Not on a branch"];
   if (agent.changed_files) where.push(plural(agent.changed_files, "changed file"));
   if (agent.unpushed) where.push(`${plural(agent.unpushed, "commit")} not pushed`);
-  li.append(row, el("p", "soft", where.join(" · ")));
-  const tasks = el("ul", "tasks");
-  for (const task of agent.tasks) {
-    const entry = el("li");
-    entry.append(el("p", "", task.state === "active" ? task.id : `${task.id} (${task.state === "review" ? "in review" : task.state})`));
-    if (task.note) { const note = el("p", "soft note", task.note); note.title = task.note; entry.append(note); }
-    tasks.append(entry);
-  }
-  for (const id of agent.reviews) tasks.append(el("li", "", `Reviewing ${id}`));
-  if (tasks.childElementCount) li.append(tasks);
+  box.append(el("p", "soft where", where.join(", ")));
+  li.append(box);
   return li;
+}
+
+function drawPill(waiting, agents) {
+  const marks = agents.map((agent) => {
+    const mark = el("span", agent.active && !paused ? "mark on" : "mark");
+    mark.append(symbol(agent.id));
+    return mark;
+  });
+  if (paused) marks.push(el("span", "count", "Paused"));
+  else if (waiting) marks.push(el("span", "count", String(waiting)));
+  $("pill").replaceChildren(...marks);
+  const label = `${headline(waiting, agents)}. Click to open, drag to move.`;
+  $("pill").setAttribute("aria-label", label); $("pill").title = label;
+}
+
+function headline(waiting, agents) {
+  if (paused) return "Everyone is paused";
+  if (waiting) return `${plural(waiting, "thing")} need${waiting === 1 ? "s" : ""} you`;
+  const working = agents.filter((agent) => agent.active).length;
+  return working ? `All good, ${working} working` : "All quiet";
 }
 
 function draw(data) {
@@ -148,7 +174,6 @@ function draw(data) {
   drawn = key;
   owner = data.owner;
   people = Object.fromEntries(data.agents.map((agent) => [agent.id, agent]));
-  $("project").textContent = data.project;
   $("signin").hidden = !owner.enabled || (owner.state === "signed_out" && !owner.error);
   $("signin-text").textContent = owner.state === "signed_in" ? `Signed in as ${owner.login}`
     : owner.state === "waiting" ? (owner.code ? "Type this code on GitHub:" : "Asking GitHub for a code…") : owner.error || "";
@@ -158,22 +183,99 @@ function draw(data) {
   const picker = document.querySelector(".picker");
   picker.hidden = data.projects.length < 2;
   $("projects").replaceChildren(...data.projects.map((name) => new Option(name, name, false, name === data.project)));
-  const main = data.default_branch;
-  $("branch").replaceChildren(`${main.name}: `, main.checked_at ? result(main.result) : "not checked yet",
-                              main.checked_at ? `, ${ago(main.checked_at)}` : "");
-  $("banner").hidden = !paused && !data.queue_error;
-  $("banner").textContent = paused ? "Paused. Agents can't write to GitHub through Workforce. Sessions already running keep going." : data.queue_error || "";
   // A PR counts as waiting only once GitHub has confirmed it is still open.
-  const unchecked = data.needs_you.filter((item) => item.kind === "pr" && !item.checked_at).length;
   const waiting = data.needs_you.filter((item) => item.kind !== "pr" || item.checked_at);
-  const items = waiting.map(needItem);
-  if (unchecked) items.push(el("li", "empty", `${plural(unchecked, "PR")} marked ready. Check GitHub to see which are still open.`));
-  if (!items.length) items.push(el("li", "empty", "Nothing is waiting for you."));
-  $("needs-title").textContent = waiting.length ? `Needs you (${waiting.length})` : "Needs you";
-  $("needs").replaceChildren(...items);
+  const main = data.default_branch;
+  $("headline").textContent = headline(waiting.length, data.agents);
+  $("branch").replaceChildren(...(paused ? ["Nothing goes to GitHub. Open sessions keep running."]
+    : data.queue_error ? [data.queue_error]
+    : [`${data.project}: `, main.checked_at ? result(main.result) : "not checked yet"]));
+  $("branch").title = main.checked_at ? `${main.name}, checked ${ago(main.checked_at)}` : main.name;
+  $("needs").replaceChildren(...waiting.map(needItem));
+  $("needs").hidden = !waiting.length;
   $("agents").replaceChildren(...data.agents.map(agentItem));
-  if (!busy) $("pause").textContent = paused ? "Resume with Windows Hello" : "Pause all agents";
+  drawPill(waiting.length, data.agents);
+  if (!busy) pauseLabel(paused ? "Resume" : "Pause everyone");
+  fit();
 }
+
+// Icons are drawn on a 16 by 16 grid, like the agent symbols.
+const ICONS = {
+  pinned: "M5.5 1.500h5v1l-.8.8v3.400l2.3 2.300v1.200H8.700V15H7.300v-4.800H4V9l2.3-2.300V3.300l-.8-.8z",
+  loose: "M5.5 1.500h5v1l-.8.8v3.400l2.3 2.300v1.200H8.700V15H7.300v-4.800H4V9l2.3-2.300V3.300l-.8-.8zM2 1.2 14.8 14l-1 1L1 2.200z",
+  shrink: "M3 7.300h10v1.400H3z",
+  check: "M8 2.500a5.5 5.5 0 0 1 4.3 2.100V2.500h1.400v4.700H9V5.800h2.500A4.1 4.1 0 1 0 12.1 8.600h1.400A5.5 5.5 0 1 1 8 2.500z",
+  pause: "M4.5 3h2.300v10H4.500zM9.2 3h2.300v10H9.200z",
+  play: "M5 3l8 5-8 5z",
+};
+function icon(name) {
+  const svg = document.createElementNS(SVG, "svg"), shape = document.createElementNS(SVG, "path");
+  svg.setAttribute("viewBox", "0 0 16 16"); svg.setAttribute("class", "glyph"); svg.setAttribute("aria-hidden", "true");
+  shape.setAttribute("d", ICONS[name]); shape.setAttribute("fill", "currentColor");
+  svg.append(shape);
+  return svg;
+}
+function iconButton(node, name, label) {
+  node.replaceChildren(icon(name)); node.title = label; node.setAttribute("aria-label", label);
+}
+function pauseLabel(text) {
+  $("pause").replaceChildren(icon(paused ? "play" : "pause"), text);
+  $("pause").title = paused ? "Asks for Windows Hello" : "Stops new GitHub writes until you resume";
+}
+
+// The desktop window ------------------------------------------------------
+// In a browser there is no pywebview, so the page is always the full panel.
+let desk = null, small = false;
+function fit() {
+  if (!desk || !drawn) return;
+  // Not requestAnimationFrame: it waits while the window is hidden, and the window waits for this.
+  setTimeout(() => {
+    // offset sizes are rounded down, so add one to avoid a stray scrollbar.
+    const box = small ? $("pill") : $("panel");
+    desk.fit(small, box.offsetWidth + (small ? 1 : 0), (small ? box.offsetHeight : natural()) + 1, devicePixelRatio);
+  });
+}
+function natural() {
+  let height = 0;
+  for (const part of $("panel").children) height += part.tagName === "MAIN" ? part.scrollHeight : part.offsetHeight;
+  return height;
+}
+function setSmall(value) {
+  small = value;
+  document.body.classList.toggle("small", small);
+  $("pill").hidden = !small; $("panel").hidden = small;
+  fit();
+  if (!small) { $("shrink").focus({ preventScroll: true }); stale(); }
+}
+function setPinned(value) {
+  iconButton($("pin"), value ? "pinned" : "loose", value ? "Staying on top. Click to stop." : "Keep on top");
+  $("pin").setAttribute("aria-pressed", value); $("pin").dataset.on = value ? "1" : "";
+}
+function draggable(node, click) {
+  let start = null, moved = false;
+  node.addEventListener("pointerdown", (event) => { if (event.button === 0) { start = [event.screenX, event.screenY]; moved = false; } });
+  node.addEventListener("pointermove", (event) => {
+    if (!start || Math.hypot(event.screenX - start[0], event.screenY - start[1]) < 4) return;
+    start = null; moved = true; desk.drag();
+  });
+  node.addEventListener("pointerup", () => { start = null; });
+  if (click) node.addEventListener("click", () => { if (!moved) click(); moved = false; });
+}
+window.addEventListener("pywebviewready", async () => {
+  desk = window.pywebview.api;
+  document.body.classList.add("desk");
+  $("pin").hidden = $("shrink").hidden = false;
+  iconButton($("shrink"), "shrink", "Shrink (Esc)");
+  draggable($("pill"), () => setSmall(false));
+  draggable($("handle"));
+  $("pin").addEventListener("click", async () => setPinned(await desk.pin(!$("pin").dataset.on)));
+  $("shrink").addEventListener("click", () => setSmall(true));
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !small) setSmall(true); });
+  setPinned((await desk.state()).on_top);
+  setSmall(true);
+});
+window.setPinned = setPinned;
+window.openPanel = () => setSmall(false);
 
 async function refresh() {
   if (asleep) return;
@@ -187,31 +289,39 @@ async function refresh() {
   }
 }
 
-function say(text, kind = "") { $("message").textContent = text; $("message").dataset.kind = kind; }
+function say(text, kind = "") { $("message").textContent = text; $("message").dataset.kind = kind; fit(); }
 
 async function act(work) {
   try { say(""); await work(); } catch (error) { say(error.message); }
   await refresh();
 }
 
-async function check() {
-  $("check").disabled = true; $("check").textContent = "Checking…";
-  await act(async () => { const done = await call("/api/companion/check", {}); if (done.failed) say(`${plural(done.failed, "check")} failed: ${done.reason}`); });
-  $("check").disabled = false; $("check").textContent = "Check GitHub";
+async function check(quiet = false) {
+  if ($("check").disabled) return;
+  checkedAt = Date.now();
+  $("check").disabled = true; $("check").classList.add("busy");
+  await act(async () => {
+    const done = await call("/api/companion/check", {});
+    if (done.failed && !quiet) say(`${plural(done.failed, "check")} failed: ${done.reason}`);
+  });
+  $("check").disabled = false; $("check").classList.remove("busy");
 }
+// Looks at GitHub by itself, but no more than once every 15 minutes.
+function stale() { if (checkedOnce && !asleep && Date.now() - checkedAt > 900000) check(true); }
 
-$("check").addEventListener("click", check);
+iconButton($("check"), "check", "Check GitHub now");
+$("check").addEventListener("click", () => check());
 $("signout").addEventListener("click", () => act(() => call("/api/companion/owner/sign-out", {})));
 $("projects").addEventListener("change", (event) => { project = event.target.value; checkedOnce = false; refresh(); });
 $("pause").addEventListener("click", async () => {
   busy = true; $("pause").disabled = true;
-  $("pause").textContent = paused ? "Waiting for Windows Hello…" : "Pausing…";
+  pauseLabel(paused ? "Waiting for Windows Hello…" : "Pausing…");
   await act(() => call(`/api/companion/${paused ? "resume" : "pause"}`, {}));
   busy = false; $("pause").disabled = false; drawn = ""; refresh();
 });
 // The window tells the page when it is hidden in the tray, so it stops asking for updates.
-window.setAsleep = (value) => { asleep = value; if (!value) refresh(); };
+window.setAsleep = (value) => { asleep = value; if (!value) { refresh(); stale(); } };
 refresh();
-setInterval(refresh, 10000);
+setInterval(() => { refresh(); stale(); }, 10000);
 // Follow a sign-in closely, so the code and the result show up promptly.
 setInterval(() => { if (owner.state === "waiting") refresh(); }, 1500);

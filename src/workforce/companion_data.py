@@ -5,6 +5,7 @@ reads). Text from those records is untrusted, so the page only ever shows it as 
 """
 
 import json
+import re
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -84,7 +85,7 @@ def needs_you(entries, tasks, repository, saved, names, dismissed, now, drafts=(
     for task in tasks:
         if task.get("state") == "blocked":
             items.append({"kind": "blocked", "id": f"task:{task['id']}", "agent": task.get("owner"),
-                          "title": f"{names.get(task.get('owner'), 'An agent')} is blocked on {task['id']}",
+                          "title": f"{names.get(task.get('owner'), 'An agent')} is stuck on {plain_title(task['id'])}",
                           "detail": task.get("note") or "No note was left.", "can_dismiss": False})
     for pr in ready_prs(entries, repository, saved, now):
         items.append({"kind": "pr", "id": f"pr:{pr['number']}", "agent": pr["agent"], "number": pr["number"],
@@ -121,6 +122,20 @@ def needs_you(entries, tasks, repository, saved, names, dismissed, now, drafts=(
     return items
 
 
+def plain_title(task_id):
+    """'eng-450-ui-kit' reads as 'Ui kit'. The page keeps the real ID on hover."""
+    words = [word for word in re.split(r"[-_.]+", task_id) if not word.isdigit()]
+    if len(words) > 1 and words[0] == "eng":
+        words = words[1:]
+    text = " ".join(word.upper() if word in ("api", "ci", "pr", "ui") else word for word in words)
+    return text[:1].upper() + text[1:] or task_id
+
+
+def updated(task):
+    history = task.get("history") or []
+    return history[-1].get("time") if history else None
+
+
 def summary(state, entries, dismissed=(), now=None, drafts=()):
     """Shape the server's state into the companion's two views."""
     now = now or datetime.now(timezone.utc)
@@ -130,12 +145,14 @@ def summary(state, entries, dismissed=(), now=None, drafts=()):
     for desk in state["desks"]:
         seen = last.get(desk["id"])
         tasks = [t for t in queue["tasks"] if t.get("owner") == desk["id"] and t.get("state") != "blocked"]
-        reviews = [t["id"] for t in queue["tasks"] if t.get("reviewer") == desk["id"]]
+        tasks.sort(key=lambda t: updated(t) or "", reverse=True)
+        reviews = [plain_title(t["id"]) for t in queue["tasks"] if t.get("reviewer") == desk["id"]]
         agents.append({
             "id": desk["id"], "name": desk["name"], "color": desk["color"],
             "active": bool(seen and now - seen["at"] < timedelta(minutes=ACTIVE_MINUTES)),
             "last_at": seen["timestamp"] if seen else None,
-            "tasks": [{"id": t["id"], "state": t["state"], "note": t.get("note")} for t in tasks],
+            "tasks": [{"id": t["id"], "title": plain_title(t["id"]), "state": t["state"], "note": t.get("note"),
+                       "updated": updated(t)} for t in tasks],
             "reviews": reviews, "branch": None if desk["detached"] else desk["branch"],
             "changed_files": desk["dirty_count"], "unpushed": desk["unpushed"],
         })

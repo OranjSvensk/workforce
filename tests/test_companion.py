@@ -9,7 +9,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from workforce import autonomy, demo, server
-from workforce.companion_data import needs_you
+from workforce.companion import place
+from workforce.companion_data import needs_you, plain_title
 
 NOW = datetime(2026, 1, 5, 12, tzinfo=timezone.utc)
 REPO, NAMES = "org/orchard", {"ada": "Ada", "basil": "Basil"}
@@ -41,8 +42,33 @@ class NeedsYouTests(unittest.TestCase):
         self.assertEqual(needs([lost], dismissed=[item["id"]]), [])
 
     def test_blocked_task_shows_its_note(self):
-        found = needs([], [{"id": "t1", "owner": "basil", "state": "blocked", "note": "Which colour?"}])
-        self.assertEqual((found[0]["title"], found[0]["detail"]), ("Basil is blocked on t1", "Which colour?"))
+        found = needs([], [{"id": "eng-12-login-page", "owner": "basil", "state": "blocked", "note": "Which colour?"}])
+        self.assertEqual((found[0]["title"], found[0]["detail"]), ("Basil is stuck on Login page", "Which colour?"))
+
+
+class WordingTests(unittest.TestCase):
+    def test_task_ids_read_as_plain_titles(self):
+        for task, title in (("eng-450-ui-kit", "UI kit"), ("faster-search", "Faster search"), ("eng", "Eng"), ("450", "450"),
+                            ("docs_api.notes", "Docs API notes")):
+            self.assertEqual(plain_title(task), title)
+
+
+class PlacementTests(unittest.TestCase):
+    AREA = (0, 0, 2560, 1400)
+
+    def test_grows_from_the_nearest_corner(self):
+        panel = (340, 500)
+        for pill, expected in (((2400, 1340, 2540, 1380), (2200, 880)), ((10, 10, 150, 50), (10, 10)),
+                               ((2400, 10, 2540, 50), (2200, 10)), ((10, 1340, 150, 1380), (10, 880))):
+            self.assertEqual(place(pill, panel, self.AREA), expected)
+
+    def test_never_ends_up_off_screen(self):
+        for box in ((-900, -900, -760, -860), (9000, 9000, 9140, 9040), (1200, 690, 1340, 730)):
+            x, y = place(box, (340, 1300), self.AREA)
+            self.assertTrue(0 <= x <= 2560 - 340 and 0 <= y <= 1400 - 1300, (box, x, y))
+
+    def test_a_second_screen_on_the_left_works(self):
+        self.assertEqual(place((-1900, 1000, -1760, 1040), (340, 500), (-1920, 0, 0, 1040)), (-1900, 540))
 
 
 class CheckResultTests(unittest.TestCase):

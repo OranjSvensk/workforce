@@ -7,32 +7,33 @@
 <link rel="stylesheet" href="/web/companion.css">
 </head>
 <body>
-<header>
-  <h1 id="project">Workforce</h1>
+<button id="pill" type="button" hidden></button>
+<div id="panel">
+  <header id="handle">
+    <div>
+      <h1 id="headline" role="status">Workforce</h1>
+      <p id="branch"></p>
+    </div>
+    <button id="pin" class="icon" type="button" hidden></button>
+    <button id="shrink" class="icon" type="button" hidden></button>
+  </header>
   <label class="picker" hidden><span class="sr">Project</span><select id="projects"></select></label>
-  <p id="branch"></p>
-</header>
-<p id="banner" role="status" hidden></p>
-<div id="signin" hidden>
-  <span id="signin-text" role="status"></span>
-  <strong id="signin-code" hidden></strong>
-  <a id="signin-open" href="https://github.com/login/device" target="_blank" rel="noreferrer" hidden>Open GitHub</a>
-  <button id="signout" class="link" type="button">Sign out</button>
+  <div id="signin" hidden>
+    <span id="signin-text" role="status"></span>
+    <strong id="signin-code" hidden></strong>
+    <a id="signin-open" href="https://github.com/login/device" target="_blank" rel="noreferrer" hidden>Open GitHub</a>
+    <button id="signout" class="link" type="button">Sign out</button>
+  </div>
+  <main>
+    <ul id="needs" aria-label="Needs you"></ul>
+    <ul id="agents" aria-label="Agents"></ul>
+  </main>
+  <footer>
+    <p id="message" role="status"></p>
+    <button id="pause" type="button"></button>
+    <button id="check" class="icon" type="button"></button>
+  </footer>
 </div>
-<main>
-  <section aria-labelledby="needs-title">
-    <div class="head"><h2 id="needs-title">Needs you</h2><button id="check" class="quiet" type="button">Check GitHub</button></div>
-    <ul id="needs"></ul>
-  </section>
-  <section aria-labelledby="now-title">
-    <div class="head"><h2 id="now-title">Now</h2></div>
-    <ul id="agents"></ul>
-  </section>
-</main>
-<footer>
-  <p id="message" role="status"></p>
-  <button id="pause" type="button">Pause all agents</button>
-</footer>
 <script src="/web/companion.js"></script>
 </body>
 </html>

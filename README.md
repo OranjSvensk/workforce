@@ -8,8 +8,8 @@ I run a few AI coding agents side by side on the same projects. Each one has its
 > I'm sharing this as a look at my own workflow. It isn't actively updated, and I don't monitor issues or pull requests. It's MIT licensed, so please fork it, take the parts you like and make it yours.
 
 <p align="center">
-  <img src="docs/companion-light.jpg" alt="The companion in light mode, showing a draft waiting for approval, a blocked task and what each agent is doing" width="300">
-  <img src="docs/companion-dark.jpg" alt="The same companion window in dark mode" width="300">
+  <img src="docs/companion-light.jpg" alt="The open companion in light mode, with things that need a decision first and one line per agent" width="300">
+  <img src="docs/companion-dark.jpg" alt="The same panel in dark mode" width="300">
 </p>
 
 ## Try the demo
@@ -23,7 +23,7 @@ pip install ".[window]"
 workforce demo
 ```
 
-On Windows this opens a small window with a tray icon. On Linux and macOS the same page opens in your browser. Add `--browser` to use the browser on Windows too.
+On Windows this puts a small pill in the corner of your screen, on top of other windows. Click it to open the panel, drag it anywhere, or use the pin to stop it staying on top. It steps aside when something is full screen. On Linux and macOS the same page opens in your browser. Add `--browser` to use the browser on Windows too.
 
 ## How it works
 
