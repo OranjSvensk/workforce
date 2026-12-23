@@ -29,6 +29,19 @@ class CommandTests(unittest.TestCase):
                 # Text goes in on standard input, or as one value that can't become an option.
                 self.assertTrue(stdin == "--hello & del" or command[-1] == "--print=--hello & del")
 
+    def test_a_refused_action_gets_one_more_try_in_words(self):
+        silent = json.dumps({"conversation_id": "c", "status": "SUCCESS", "response": "", "denied_actions": [{"action": "command"}]})
+        spoken = json.dumps({"conversation_id": "c", "response": "In words"})
+        chats, turn = chat.Chats("unused", lambda: REGISTRY), {}
+        for first, expected in ((silent, 2), (spoken, 1), (silent.replace("denied_actions", "other"), 1)):
+            chats._running = {"k": turn}
+            with patch.object(chats, "_start", side_effect=[(first, 0), (silent, 0)]) as start:
+                chats._run(turn, "k", "agy", "w", None, "Hi")
+            self.assertEqual(start.call_count, expected)
+            if expected == 2:
+                self.assertEqual(start.call_args.args[4], "c")
+        self.assertIsNone(chat.refused("claude", silent))
+
     def test_api_keys_and_parent_sessions_are_not_passed_on(self):
         with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "x", "OPENAI_API_KEY": "x", "GEMINI_API_KEY": "x", "CLAUDECODE": "1",
                                      "CLAUDE_CODE_SESSION_ID": "x", "CODEX_HOME": "h"}):
