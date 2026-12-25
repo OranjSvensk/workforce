@@ -5,7 +5,7 @@
 I run a few AI coding agents side by side on the same projects. Each one has its own GitHub identity, its own copy of the code and a short list of things it can do alone. Anything bigger waits for me. Workforce is the command-line tool and small desktop companion I built to manage that.
 
 > [!NOTE]
-> I'm sharing this as a look at my own workflow. It isn't actively updated, and I don't monitor issues or pull requests. It's MIT licensed, so please fork it, take the parts you like and make it yours.
+> I'm sharing this as a look at my own workflow. It isn't actively updated, and I don't monitor issues or pull requests. It's Apache 2.0 licensed, so please fork it, take the parts you like and make it yours.
 
 <p align="center">
   <img src="docs/companion-light.jpg" alt="The open companion in light mode, with things that need a decision first and one line per agent" width="300">
@@ -64,4 +64,6 @@ The [setup guide](docs/setup.md) covers creating the GitHub Apps, the worktrees 
 
 ## License
 
-[MIT](LICENSE)
+[Apache License 2.0](LICENSE). Copyright (c) 2026 Ryan Ven (OranjSvensk https://github.com/OranjSvensk).
+
+Releases distributed before this license change retain their original MIT terms. Separately licensed third-party materials retain their own licenses.
