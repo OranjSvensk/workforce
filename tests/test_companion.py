@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """The companion's page, its buttons and the demo. Nothing here reaches GitHub."""
 import http.client
 import json

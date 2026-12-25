@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Preview and, with operator approval, push one registered feature branch."""
 
 from base64 import b64encode

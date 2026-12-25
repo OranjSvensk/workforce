@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Freeing a branch must never lose work. These tests use real Git folders."""
 import argparse
 import io

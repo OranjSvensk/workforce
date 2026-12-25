@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Ryan Ven
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Setup guide
 
 This takes about one GitHub App and one worktree per agent. Start with a single agent.

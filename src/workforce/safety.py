@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Refuse text that looks like it holds a secret before it can be posted."""
 
 import re

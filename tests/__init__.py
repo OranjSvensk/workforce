@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Every test uses this made-up home folder, never a real one."""
 import os
 from pathlib import Path

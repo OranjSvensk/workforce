@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Drafts that agents write and the owner may post under their own account.
 
 An agent can only save a draft. Posting needs three things together: the exact

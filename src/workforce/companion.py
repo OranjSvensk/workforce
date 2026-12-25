@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """The desktop companion: a small window over the local Workforce server.
 
 It holds no keys and makes no decisions. Closing the window keeps it in the

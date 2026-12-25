@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """The audit log must survive crashes and several writers, and say why things failed."""
 import json
 import subprocess

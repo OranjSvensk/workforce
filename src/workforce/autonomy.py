@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Local policy, short-lived owner grants and branch ownership."""
 import json
 import re

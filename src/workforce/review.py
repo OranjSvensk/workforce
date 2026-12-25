@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Read issues and pull requests, and comment on them."""
 import json
 from pathlib import Path

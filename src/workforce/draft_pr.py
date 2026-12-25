@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Open a draft PR from an exact, already-pushed feature commit."""
 
 import re

@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Open an issue, or create missing labels, as an agent's GitHub App."""
 
 import json

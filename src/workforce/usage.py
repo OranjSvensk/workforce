@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """How much of each plan is used, as reported by the agents' own apps.
 
 None of these send a message to a model, so checking uses nothing.

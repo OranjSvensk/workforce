@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Sign in as a GitHub App. Keys and tokens are never printed or saved."""
 
 import json

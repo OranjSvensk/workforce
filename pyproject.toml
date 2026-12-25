@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 [build-system]
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
@@ -7,8 +10,8 @@ name = "workforce"
 description = "Let AI coding agents work on GitHub within limits you set."
 readme = "README.md"
 requires-python = ">=3.12"
-license = "MIT"
-license-files = ["LICENSE"]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Ryan Ven" }]
 dependencies = ["PyJWT[crypto]>=2.10", "requests>=2.32"]
 dynamic = ["version"]

@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """The companion's local server. It holds no keys and runs the CLI for every action."""
 
 import json

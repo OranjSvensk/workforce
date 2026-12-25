@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Try the companion with made-up agents. Nothing here can reach GitHub."""
 
 import json

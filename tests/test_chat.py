@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Chat, with pretend agents. No real app is started and no message is sent."""
 import json
 import os
