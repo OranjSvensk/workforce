@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Copy an agent's unpublished work to another folder, ideally on another drive."""
 
 import hashlib

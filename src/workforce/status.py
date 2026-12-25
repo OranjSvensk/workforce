@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Read pull request and branch CI status with short-lived, read-only tokens."""
 
 import json

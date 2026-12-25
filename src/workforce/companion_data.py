@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """What the companion shows: who is doing what, and what is waiting for the owner.
 
 Everything comes from local records (the task queue, the audit log and saved PR

@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Look up projects and agents, and check each agent's worktree and Git identity."""
 
 import json

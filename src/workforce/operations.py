@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Narrow, head-pinned GitHub actions for the CLI."""
 import re
 from pathlib import Path

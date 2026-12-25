@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """The owner's sign-in stays in memory, and the page never sees it."""
 import json
 import sqlite3

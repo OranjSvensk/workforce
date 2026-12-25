@@ -1,3 +1,8 @@
+/*
+Copyright (c) 2026 Ryan Ven
+SPDX-License-Identifier: Apache-2.0
+*/
+
 :root {
   color-scheme: light dark;
   --bg: #f5f5f5; --card: #fff; --text: #171717; --soft: #595959; --line: #dedede; --off: #b5b5b5;

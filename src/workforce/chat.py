@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """One-to-one chat with each agent through its own official command-line app.
 
 Every message runs that app once in the agent's worktree, using whatever plan

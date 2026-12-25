@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """The owner's GitHub sign-in for posting under their own account.
 
 The token lives in this process's memory and nowhere else: it is passed to the

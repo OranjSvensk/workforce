@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Windows desktop Hello prompt. No agent-provided input can substitute for verification."""
 import ctypes as c
 import os

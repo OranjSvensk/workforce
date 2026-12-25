@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Opening an agent's app, without opening one."""
 import unittest
 from unittest.mock import patch

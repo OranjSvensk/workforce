@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ryan Ven
+// SPDX-License-Identifier: Apache-2.0
+
 "use strict";
 // Task notes, branch names and PR titles are untrusted. They are only ever set as text.
 const $ = (id) => document.getElementById(id);

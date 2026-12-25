@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Fetch one GitHub branch without touching local branches or working files."""
 
 from base64 import b64encode

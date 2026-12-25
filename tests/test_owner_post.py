@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Ryan Ven
+# SPDX-License-Identifier: Apache-2.0
+
 """Posting as Owner, with GitHub and Windows Hello simulated. Nothing leaves this PC."""
 import argparse
 import io
